@@ -1,146 +1,146 @@
 # Alipay CLI Reference
 
-> 支付宝开放平台命令行工具使用指南,供 AI Agent / Skill 引用。涵盖安装、认证、MCP 工具调用、文件上传与诊断等能力。
+> Guide to using the Alipay open platform command-line tool, intended as a reference for AI Agents / Skills. Covers installation, authentication, MCP tool invocation, file upload, and diagnostics.
 
-## 一句话定位
+## Overview
 
-Alipay CLI(`alipay-cli`)是支付宝开放平台的终端工具,帮助开发者通过命令行完成 OAuth 2.0 Device Flow 认证、调用 MCP(Model Context Protocol)工具、上传文件与环境诊断。
+Alipay CLI (`alipay-cli`) is the terminal tool for the Alipay open platform. It helps developers complete OAuth 2.0 Device Flow authentication, invoke MCP (Model Context Protocol) tools, upload files, and run environment diagnostics from the command line.
 
-## 功能特性
+## Features
 
-- **OAuth 2.0 Device Flow 认证**:完整实现 PKCE + RFC 8628,支持交互式与非交互式登录(后者面向 CI/CD 与 AI Agent 集成)。
-- **MCP 工具调用**:支持工具列举与调用,工具名格式 `<server>.<tool>`;支持匿名工具(无需登录)。
-- **诊断工具**:内置 network / auth / config / all 四类诊断。
-- **双输出模式**:人类可读格式与 `--json` 结构化输出。
-- **安全存储**:系统密钥环(keyring)优先,加密文件(file)降级。
-- **dry-run 预览**:login / logout / mcp / file 命令支持预览请求而不实际发送。
+- **OAuth 2.0 Device Flow authentication**: Full implementation of PKCE + RFC 8628, supports interactive and non-interactive login (the latter aimed at CI/CD and AI Agent integration).
+- **MCP tool invocation**: Supports listing and invoking tools, with tool names in the format `<server>.<tool>`; supports anonymous tools (no login required).
+- **Diagnostics tool**: Built-in network / auth / config / all four diagnostic categories.
+- **Dual output modes**: Human-readable format and `--json` structured output.
+- **Secure storage**: System keyring (keyring) preferred, encrypted file (file) as fallback.
+- **dry-run preview**: login / logout / mcp / file commands support previewing requests without actually sending them.
 
-## 安装
+## Installation
 
 ```bash
-# 安装最新版本(推荐)
+# Install the latest version (recommended)
 curl -fsSL https://opengw.alipay.com/alipaycli/install | bash
 
-# 安装指定版本
+# Install a specific version
 curl -fsSL https://opengw.alipay.com/alipaycli/install | bash -s -- v1.0.0
 
-# 验证
+# Verify
 alipay-cli version
 ```
 
-## 全局参数
+## Global flags
 
-所有命令共享以下参数。
+All commands share the following flags.
 
-| 参数 | 简写 | 说明 |
+| Flag | Short | Description |
 | --- | --- | --- |
-| `--json` | `-j` | JSON 输出模式(便于脚本/Agent 解析) |
-| `--dry-run` | — | 预览请求而不实际发送(login/logout/mcp/file) |
+| `--json` | `-j` | JSON output mode (easy for scripts/Agents to parse) |
+| `--dry-run` | — | Preview the request without actually sending it (login/logout/mcp/file) |
 
-## 命令参考
+## Command reference
 
-### login — 登录授权
+### login — Login / authorization
 
 ```bash
 alipay-cli login [flags]
 ```
 
-| 参数 | 说明 |
+| Flag | Description |
 | --- | --- |
-| `--non-interactive` | 非交互式模式(用于 CI/CD 或 Agent 集成);不带此参数默认走交互式 |
-| `--complete` | 检查非交互式登录授权状态(单次检查,**不轮询**,需反复调用直到成功) |
-| `--scope` | OAuth 权限范围(覆盖配置文件中的默认值) |
+| `--non-interactive` | Non-interactive mode (for CI/CD or Agent integration); without this flag, defaults to interactive |
+| `--complete` | Check the authorization status of a non-interactive login (single check, **no polling**; must be called repeatedly until it succeeds) |
+| `--scope` | OAuth scope (overrides the default in the config file) |
 
-**交互式流程**(默认):CLI 生成 PKCE 参数 → 调用设备授权端点获取 `device_code` 与验证 URL → 用户在浏览器完成授权 → CLI 轮询 Token 端点等待授权完成 → 保存凭据到安全存储。
+**Interactive flow** (default): CLI generates PKCE parameters → calls the device authorization endpoint to obtain `device_code` and the verification URL → user completes authorization in the browser → CLI polls the token endpoint waiting for authorization to complete → saves credentials to secure storage.
 
-**非交互式流程**(Agent 集成场景,两步):
+**Non-interactive flow** (Agent integration scenarios, two steps):
 
 ```bash
-# 步骤 1:发起登录(已有会话则短路返回 already_logged_in,否则返回 device_code 与验证 URL)
+# Step 1: Initiate login (if a session exists, short-circuit and return already_logged_in; otherwise return device_code and the verification URL)
 alipay-cli login --non-interactive --json
-# 已有会话:{"success":true,"data":{"status":"already_logged_in","scope":"app:read","expires_at":"2026-05-12T10:00:00Z"}}
-# 无会话:{"success":true,"data":{"device_code":"...","verification_url":"https://...","verification_code":"XXXX-XXXX","expires_in":600,"interval":5}}
+# Existing session: {"success":true,"data":{"status":"already_logged_in","scope":"app:read","expires_at":"2026-05-12T10:00:00Z"}}
+# No session: {"success":true,"data":{"device_code":"...","verification_url":"https://...","verification_code":"XXXX-XXXX","expires_in":600,"interval":5}}
 
-# 步骤 2:引导用户在浏览器打开 verification_url 完成授权后,轮询检查状态
+# Step 2: Guide the user to open verification_url in a browser to complete authorization, then poll to check the status
 alipay-cli login --complete --json
-# 授权待确认:{"success":true,"data":{"status":"pending","code":"authorization_pending","message":"授权待确认","action":"RETRY","interval":5}}
-# 授权完成:{"success":true,"data":{"status":"logged_in","scope":"app:read","expires_at":"2026-05-12T10:00:00Z"}}
+# Authorization pending: {"success":true,"data":{"status":"pending","code":"authorization_pending","message":"Authorization pending","action":"RETRY","interval":5}}
+# Authorization complete: {"success":true,"data":{"status":"logged_in","scope":"app:read","expires_at":"2026-05-12T10:00:00Z"}}
 ```
 
-### logout — 登出
+### logout — Logout
 
 ```bash
 alipay-cli logout
 ```
 
-撤销服务端 Token 并清除本地会话。支持 `--dry-run` 预览。
+Revokes the server-side token and clears the local session. Supports `--dry-run` preview.
 
-### mcp — MCP 工具调用
+### mcp — MCP tool invocation
 
 ```bash
-# 列出某个服务可用工具
+# List the available tools for a server
 alipay-cli mcp list <server>
 
-# 调用工具
+# Invoke a tool
 alipay-cli mcp call <server>.<tool> -d '<json-params>'
 
-# 预览请求(不实际发送)
+# Preview the request (not actually sent)
 alipay-cli mcp call <server>.<tool> -d '<json-params>' --dry-run
 ```
 
-`mcp call` 参数:
+`mcp call` flags:
 
-| 参数 | 简写 | 说明 |
+| Flag | Short | Description |
 | --- | --- | --- |
-| `<server>.<tool>` | — | 位置参数,工具全名,例如 `apprelease.queryApplicationInfo` |
-| `--data` | `-d` | 请求参数(JSON 格式) |
+| `<server>.<tool>` | — | Positional argument, full tool name, e.g. `apprelease.queryApplicationInfo` |
+| `--data` | `-d` | Request parameters (JSON format) |
 
-要点:
+Key points:
 
-- 工具名必须为 `<server>.<tool>` 格式,否则报错。
-- 以 `alipay-anonymous-sandbox.` 为前缀的工具**不需要登录**即可调用。
-- 调用前可先用 `mcp list <server>` 探测该服务可用工具。
+- The tool name must be in `<server>.<tool>` format, otherwise an error is returned.
+- Tools prefixed with `alipay-anonymous-sandbox.` can be invoked **without logging in**.
+- You can use `mcp list <server>` first to discover the available tools for that server.
 
-示例:
+Examples:
 
 ```bash
-# 列出 apprelease 服务的工具
+# List the tools of the apprelease server
 alipay-cli mcp list apprelease
 
-# 调用 apprelease.queryApplicationInfo
+# Invoke apprelease.queryApplicationInfo
 alipay-cli mcp call apprelease.queryApplicationInfo -d '{"request":{"appId":"2021006129682469"}}'
 
-# 调用匿名沙箱工具(免登录)
+# Invoke an anonymous sandbox tool (no login required)
 alipay-cli mcp call alipay-anonymous-sandbox.createAnonymousSandbox -d '{}'
 ```
 
-### file — 文件操作
+### file — File operations
 
 ```bash
-# 上传文件(--scene 为必填参数)
+# Upload a file (--scene is a required flag)
 alipay-cli file upload <file-path> --scene <scene-name>
 ```
 
-| 参数 | 简写 | 说明 |
+| Flag | Short | Description |
 | --- | --- | --- |
-| `<file-path>` | — | 位置参数,待上传文件路径 |
-| `--scene` | `-s` | 业务场景(必填),例如 `payMerchantcodeSkill` |
+| `<file-path>` | — | Positional argument, path of the file to upload |
+| `--scene` | `-s` | Business scenario (required), e.g. `payMerchantcodeSkill` |
 
-支持 `--dry-run` 预览。
+Supports `--dry-run` preview.
 
-### diagnose — 诊断
+### diagnose — Diagnostics
 
 ```bash
 alipay-cli diagnose <command>
 ```
 
-| 子命令 | 说明 |
+| Subcommand | Description |
 | --- | --- |
-| `network` | 网络诊断:DNS、API 网关连通性、OAuth 服务器可达性、健康检查端点 |
-| `auth` | 认证诊断:会话状态、Token 有效性、凭据存储读写测试 |
-| `all` | 运行所有诊断 |
+| `network` | Network diagnostics: DNS, API gateway connectivity, OAuth server reachability, health check endpoint |
+| `auth` | Authentication diagnostics: session status, token validity, credential storage read/write test |
+| `all` | Run all diagnostics |
 
-诊断结果支持 `--json` 输出。
+Diagnostic results support `--json` output.
 
 ```bash
 alipay-cli diagnose all --json
@@ -150,56 +150,56 @@ alipay-cli diagnose network
 ### version / whoami
 
 ```bash
-alipay-cli version    # 版本信息
-alipay-cli whoami     # 当前登录状态信息
+alipay-cli version    # Version information
+alipay-cli whoami     # Current login status information
 ```
 
-## 退出码
+## Exit codes
 
-退出码统一由中间件映射,范围 0–7:
+Exit codes are uniformly mapped by middleware, ranging from 0–7:
 
-| 退出码 | 说明 |
+| Exit code | Description |
 | --- | --- |
-| 0 | 成功 |
-| 1 | 一般错误 |
-| 2 | 参数错误 |
-| 3 | 认证错误 |
-| 4 | 权限错误 |
-| 5 | 配置错误 |
-| 6 | API 错误 |
-| 7 | I/O 错误 |
+| 0 | Success |
+| 1 | General error |
+| 2 | Argument error |
+| 3 | Authentication error |
+| 4 | Permission error |
+| 5 | Configuration error |
+| 6 | API error |
+| 7 | I/O error |
 
-## 故障排查
+## Troubleshooting
 
-### 登录失败:密钥环不可用
+### Login failure: keyring unavailable
 
 ```
-错误:初始化应用上下文失败: keyring not available
+Error: failed to initialize application context: keyring not available
 ```
 
-**解决**:确保系统密钥环服务可用,或运行 `alipay-cli diagnose auth --json` 获取结构化排查信息。
+**Solution**: Ensure the system keyring service is available, or run `alipay-cli diagnose auth --json` to get structured troubleshooting information.
 
-### Token 过期
+### Token expired
 
 ```bash
-alipay-cli diagnose auth    # 检查会话状态
-alipay-cli login            # 重新登录
+alipay-cli diagnose auth    # Check session status
+alipay-cli login            # Log in again
 ```
 
-### 网络连接问题
+### Network connectivity issues
 
 ```bash
 alipay-cli diagnose network
 ```
 
-## Agent 集成要点
+## Agent integration guidelines
 
-将 Alipay CLI 嵌入 AI Agent / Skill 时,推荐遵循以下约定:
+When embedding Alipay CLI in an AI Agent / Skill, it is recommended to follow these conventions:
 
-1. **统一用 `--json` 输出**:所有命令均支持,便于程序化解析。错误也以 JSON 返回,不直接中断进程,退出码由中间件统一处理。
-2. **登录走非交互式两步**:`login --non-interactive --json` 取 device_code/verification_url → 引导用户授权 → 反复 `login --complete --json` 检查,直到 `status` 非 `pending`。注意 `--complete` 是单次检查,不轮询。
-3. **调用 MCP 工具用 `-d` 传 JSON**:`mcp call <server>.<tool> -d '<json>' --json`。先用 `mcp list <server>` 探测可用工具。
-4. **匿名工具免登录**:以 `alipay-anonymous-sandbox.` 为前缀的工具可直接调用,适合无需用户身份的场景(如创建匿名沙箱)。
-5. **预览先于执行**:用 `--dry-run` 预览将要发送的请求,确认无误再正式调用(避免误操作文件上传、Token 撤销等)。
-6. **靠退出码判断结果**:0 成功;3=认证失败需重新登录;6=API 错误需检查参数;其它码见退出码表。
-7. **诊断兜底**:网络/认证/配置异常时,优先 `diagnose all --json` 获取结构化排查信息。
+1. **Use `--json` output consistently**: Supported by all commands, making programmatic parsing easy. Errors are also returned as JSON without directly terminating the process; exit codes are handled uniformly by middleware.
+2. **Use the two-step non-interactive login**: `login --non-interactive --json` to get device_code/verification_url → guide the user to authorize → repeatedly call `login --complete --json` to check until `status` is not `pending`. Note that `--complete` is a single check, not polling.
+3. **Pass JSON to MCP tools with `-d`**: `mcp call <server>.<tool> -d '<json>' --json`. First use `mcp list <server>` to discover the available tools.
+4. **Anonymous tools require no login**: Tools prefixed with `alipay-anonymous-sandbox.` can be invoked directly, suitable for scenarios that do not require user identity (e.g. creating an anonymous sandbox).
+5. **Preview before executing**: Use `--dry-run` to preview the request that will be sent, and make the actual call only after confirming it is correct (avoid accidental operations such as file upload or token revocation).
+6. **Rely on exit codes to determine the result**: 0 success; 3=authentication failure, log in again; 6=API error, check the parameters; see the exit code table for the other codes.
+7. **Diagnostics as a fallback**: For network/authentication/configuration anomalies, prefer `diagnose all --json` to get structured troubleshooting information.

@@ -1,62 +1,63 @@
-# 支付宝小程序开发 Skill
+# Alipay Mini Program Development Skill
 
-一个面向 AI 编程助手 / 终端 Agent 的支付宝小程序开发 Skill（`alipay-miniapp-dev`），驱动 `alipay-cli miniapp` 完成支付宝小程序从创建到上架的完整生命周期。
+An Agent Skill (`alipay-miniapp-dev`) for AI coding assistants and terminal agents that drives the `alipay-cli miniapp` CLI to take an Alipay Mini Program through its full lifecycle, from creation to launch.
 
-本 Skill 抽取自支付宝开放平台官方插件 `alipay-onboarding`（v0.0.7）的 `miniapp-publish` 子 Skill，将「小程序开发 / 发布 / 管理」部分整理为独立可安装的 Skill。
+Extracted from Alipay Open Platform's official `alipay-onboarding` plugin (v0.0.7) — specifically its `miniapp-publish` sub-skill — and packaged as a standalone, installable Skill covering mini program development, release, and management.
 
-## 能力范围
+## Capabilities
 
-- **创建小程序**：`app create`（含名称、logo、类目、客服信息等基础信息）
-- **接口加签**：引导使用官方密钥工具生成 RSA2 密钥对，`config keysign` 生成核身页，扫码核身后平台自动写入公钥并校验
-- **基础配置**：基础信息修改 `info set`、隐私政策 `privacy create/get/cancel`、类目查询 `category ls/require`、安全域名 `safedomain add/delete/ls`
-- **上传构建**：`upload`（source_afts / template 模式）、`build status`；开发版本数量上限时可查询并确认删除 `INIT` 版本后重试
-- **体验版**：`experience create/get/cancel`
-- **提审**：`audit submit/status/cancel/withdraw`，含隐私 / 类目 / 基础信息 / 安全扫描等前置校验说明
-- **发布与版本管理**：`publish gray` / `publish online` / `publish gray cancel`、`version ls/show/offline/rollback/delete`
-- **备案**：`icp submit/status/revoke`
-- **成员与插件**：`member invite/remove/list`、`plugin ls/self/other/subscribe`、`product catalog/ls/detail`
-- **安全约束**：8 类不可逆操作（正式上架、灰度上架、取消灰度、下架、回滚、删除小程序、删除开发版本、备案撤销）执行前必须以温馨提示取得用户明确 `yes`；不生成、不接收私钥，仅接受公钥输入
+- **Create a mini program**: `app create` (name, logo, categories, customer service info, etc.)
+- **API key signing**: guides users to generate an RSA2 key pair with the official key tool, generates a verification page via `config keysign`, then verifies the public key written after QR-code identity verification
+- **Basic configuration**: base info `info set`, privacy policy `privacy create/get/cancel`, category queries `category ls/require`, safe domains `safedomain add/delete/ls`
+- **Upload & build**: `upload` (source_afts / template modes), `build status`; when the dev-version quota is hit, lists `INIT` versions, asks for confirmation, deletes selected ones, then retries upload once
+- **Experience version**: `experience create/get/cancel`
+- **Submit for review**: `audit submit/status/cancel/withdraw`, with pre-check guidance for privacy / category / base info / security scan
+- **Publish & version management**: `publish gray` / `publish online` / `publish gray cancel`, `version ls/show/offline/rollback/delete`
+- **ICP filing**: `icp submit/status/revoke`
+- **Members & plugins**: `member invite/remove/list`, `plugin ls/self/other/subscribe`, `product catalog/ls/detail`
+- **Safety guardrails**: 8 irreversible operations (publish online, publish gray, cancel gray, take offline, rollback, delete mini program, delete dev version, revoke ICP filing) require a friendly explanation and an explicit `yes` from the user first; the Skill never generates or accepts private keys — only the user-provided public key
 
-## 目录结构
+## Repository Structure
 
 ```
-alipay-miniapp-dev-skill/
+alipay-miniapp-skill/
 ├── README.md
+├── LICENSE
 └── alipay-miniapp-dev/
-    ├── SKILL.md                         # 主入口：路由、主链流程图、全局规范、命令一览
-    ├── commands.md                      # 46+ CLI 命令详情与 CLI ↔ MCP 映射
+    ├── SKILL.md                         # Entry point: routing, main-flow diagram, global rules, command list
+    ├── commands.md                      # 46+ CLI command details and CLI ↔ MCP mapping
     ├── appendix/
-    │   ├── dangerous-op-confirm.md      # 不可逆操作温馨提示确认规范
-    │   ├── o-station-routing.md         # 隐私 / 备案页面双模式处理
-    │   ├── param-schemas.md             # miniapprelease.* 字段级入参 schema 与示例
-    │   └── security-and-identity.md     # 接口加签交互、身份授权、密钥安全红线
+    │   ├── dangerous-op-confirm.md      # Irreversible-operation confirmation rules
+    │   ├── o-station-routing.md         # Dual-mode handling for privacy / ICP filing pages
+    │   ├── param-schemas.md             # Field-level input schemas and examples for miniapprelease.*
+    │   └── security-and-identity.md     # Key-signing flow, identity & authorization, key security red lines
     └── references/
-        └── alipay-cli.md                # AlipayCLI 通用参考（安装 / 认证 / MCP / 诊断）
+        └── alipay-cli.md                # General Alipay CLI reference (install / auth / MCP / diagnostics)
 ```
 
-## 前置条件
+## Prerequisites
 
-1. 终端可执行 `alipay-cli`：
+1. `alipay-cli` available in your terminal:
 
    ```bash
    curl -fsSL https://opengw.alipay.com/alipaycli/install | bash
    alipay-cli version
    ```
 
-2. 具备 `miniapp:all` scope 的 OAuth 授权（写类操作必需）：
+2. OAuth authorization with the `miniapp:all` scope (required for write operations):
 
    ```bash
    alipay-cli diagnose auth --json
    alipay-cli auth login --scope miniapp:all --json
    ```
 
-   若已登录但 scope 不足（如仅 `app:write`），需先 `alipay-cli auth logout` 再重新登录授权，否则会沿用旧的低 scope token。
+   If you are already logged in but the scope is insufficient (e.g. only `app:write`), run `alipay-cli auth logout` first, then log in again — otherwise the old low-scope token is reused.
 
-3. 开发上传阶段还需本机可用的 `minidev` 客户端工具（`dev init` / `dev preview` 由 minidev 实现）。
+3. The `minidev` client tool installed locally for the dev-upload stage (`dev init` / `dev preview` are implemented by minidev).
 
-## 安装
+## Installation
 
-将 `alipay-miniapp-dev` 目录复制到你的 Agent / 客户端的 skills 目录，例如：
+Copy the `alipay-miniapp-dev` directory into your agent/client's skills directory, for example:
 
 ```bash
 # Qoder
@@ -66,32 +67,34 @@ cp -r alipay-miniapp-dev ~/.qoder-cn/skills/
 cp -r alipay-miniapp-dev ~/.claude/skills/
 ```
 
-或直接克隆：
+Or clone the repo directly:
 
 ```bash
-git clone <repo-url> ~/.qoder-cn/skills/alipay-miniapp-dev
+git clone https://github.com/dougsong/alipay-miniapp-skill.git ~/.qoder-cn/skills/alipay-miniapp-dev
 ```
 
-安装后目录名应与 `SKILL.md` 中的 `name: alipay-miniapp-dev` 一致。
+The installed directory name should match `name: alipay-miniapp-dev` in `SKILL.md`.
 
-## 使用示例
+## Usage Examples
 
-在对话中直接描述目标即可，例如：
+Just describe your goal in the chat, for example:
 
-- 「帮我创建一个支付宝小程序，名称叫茶语时刻，并完成接口加签」
-- 「把小程序 `2021000000000001` 的 `1.2.3` 版本灰度发布到 20%」
-- 「查询这个小程序的提审状态和备案状态」
-- 「上传当前目录的前端构建产物，创建体验版」
+- "Create an Alipay mini program named TeaTime and complete API key signing"
+- "Publish version `1.2.3` of mini program `2021000000000001` to 20% via gray release"
+- "Check the review status and ICP filing status of this mini program"
+- "Upload the frontend build output in the current directory and create an experience version"
 
-Skill 会自动推进主链（创建 → 加签 → 配置 → 上传构建 → 体验版 → 提审 → 灰度/正式上架 → 日常管理），仅在扫码核身、浏览器完成隐私/备案、被邀请人确认等 human-only 节点暂停等待你操作；遇到不可逆操作会先说明影响并等你回复 `yes`。
+The Skill drives the main flow automatically (create → key signing → configure → upload & build → experience version → submit for review → gray/official publish → daily management). It pauses only at human-only nodes such as QR-code identity verification, browser-based privacy/ICP filing pages, and invitee confirmation. Before any irreversible operation it explains the impact and waits for your `yes`.
 
-## 注意事项
+## Notes
 
-- 公钥私钥属敏感信息：本 Skill 不会生成密钥，也不会接收私钥。请前往 [支付宝开放平台密钥生成工具](https://opendocs.alipay.com/common/02kipk) 生成 RSA2 密钥对，仅将应用公钥提供给 Skill。
-- 不可逆操作（正式上架、灰度上架、取消灰度、下架版本、版本回滚、删除小程序、删除开发版本、备案撤销）仅在 Skill 驱动流程内会二次确认；不要绕过 Skill 直接手敲对应 CLI 命令。
-- 未完成备案的小程序上架后默认受限发布（50 人/天），完成备案后解除。
-- 灰度比例只升不降，上限 50%；同一时刻仅支持一个灰度版本和一个审核中版本。
+- Public/private keys are sensitive: this Skill never generates keys and never accepts private keys. Generate an RSA2 key pair with the [Alipay Open Platform key generation tool](https://opendocs.alipay.com/common/02kipk) and provide only the application public key to the Skill.
+- The secondary confirmation for irreversible operations only applies inside Skill-driven flows; do not bypass the Skill by running those CLI commands directly in a shell.
+- Mini programs without a completed ICP filing are published under restricted release (50 users/day) by default, which is lifted after filing completes.
+- Gray release ratio can only increase (never decrease) and is capped at 50%; only one gray version and one version under review can exist at a time.
 
-## 来源说明
+## Attribution & License
 
-本 Skill 内容整理自支付宝开放平台官方插件 `alipay-onboarding` v0.0.7 的 `miniapp-publish` 子 Skill 及其依赖的 `alipay-cli.md` 公共参考，仅做独立打包与入口适配，业务规则与命令说明以支付宝开放平台官方文档与 `alipay-cli` 实际输出为准。
+Content is adapted from Alipay Open Platform's official `alipay-onboarding` plugin v0.0.7 (`miniapp-publish` sub-skill and the `alipay-cli.md` common reference), repackaged as a standalone Skill with adapted entry metadata. Business rules and command details are subject to Alipay Open Platform's official documentation and actual `alipay-cli` output.
+
+Licensed under the [MIT License](LICENSE).

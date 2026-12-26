@@ -1,22 +1,22 @@
-# 接口传参 schema 与示例（miniapprelease.*）
+# API Parameter Schemas and Examples (miniapprelease.*)
 
-本附录按 `developerportal MiniAppCliLifecycleMcpFacade` 的 30 个方法,逐个给出:
-- 入参字段表（必填/选填/默认/格式）
-- 每种 `action` / `buildMode` / `cancel` 变体的一份示例 JSON，可直接用于 `alipay-cli mcp call miniapprelease.<method> --data '<json>'`
+This appendix covers all 30 methods of `developerportal MiniAppCliLifecycleMcpFacade` one by one, providing:
+- Input parameter field tables (required / optional / default / format)
+- One example JSON for each `action` / `buildMode` / `cancel` variant, usable directly with `alipay-cli mcp call miniapprelease.<method> --data '<json>'`
 
-字段校验以 **minicenter `MiniAppCliLifecycleFacadeImpl` 实际代码**为准（dev 为套壳透传，除 `configKeySign`、`manageExperience` 外不做字段级校验）。无 JSR-303 注解，全部在 impl 里用 `StringUtils.isBlank()` 命令式校验。
+Field validation follows the **actual code in minicenter `MiniAppCliLifecycleFacadeImpl`** (dev is a thin pass-through wrapper and performs no field-level validation except for `configKeySign` and `manageExperience`). There are no JSR-303 annotations; all validation is done imperatively in the impl with `StringUtils.isBlank()`.
 
 ---
 
-## 公共约定
+## Common Conventions
 
-### identityContext（CLI 不传）
+### identityContext (not passed by CLI)
 
-身份上下文**不在 dev request DTO 中**，由 dev `McpIdentityFilter` 写 ThreadLocal，impl body 读后经 `IdentityContextConverter` 转成 minicenter `IdentityContext` 注入。CLI 调用方无需也无法传入。
+The identity context is **not part of the dev request DTO**; it is written to a ThreadLocal by the dev `McpIdentityFilter`, read by the impl body, converted to the minicenter `IdentityContext` via `IdentityContextConverter`, and injected. CLI callers neither need to nor can pass it.
 
-dev→minicenter 字段映射：
+dev→minicenter field mapping:
 
-| dev 字段 | minicenter 字段 |
+| dev field | minicenter field |
 |---|---|
 | `uid` | `uid` |
 | `operatorUid` | `operatorUid` |
@@ -24,61 +24,61 @@ dev→minicenter 字段映射：
 | `oid` | `principalOid` |
 | `pid` | `operatorPid` |
 
-### 公共字段（继承自 `AbstractMiniAppCliRequest`）
+### Common fields (inherited from `AbstractMiniAppCliRequest`)
 
-| 字段 | 类型 | 必填 | 说明 |
+| Field | Type | Required | Notes |
 |---|---|---|---|
-| `appId` | String | 视方法 | 小程序 appId（各方法表标注；`createMiniApp` 不传，自动生成） |
-| `isvAppId` | String | 选填 | ISV 影子应用 appId（C 代 B 透传；`createMiniApp` 有值走 `ISV_MODE`，空走 `SELF_MODE`） |
-| `invokePid` | String | 选填 | 调用方 PID（类目查询按 PID 过滤时用） |
-| `sourceChannel` | String | 选填 | 渠道来源标，默认 `"CLI"`（仅 `createMiniApp` 打标） |
+| `appId` | String | Depends on method | Mini program appId (marked in each method's table; not passed for `createMiniApp`, auto-generated) |
+| `isvAppId` | String | Optional | ISV shadow app appId (passed through for C acting on behalf of B; `createMiniApp` uses `ISV_MODE` when present and `SELF_MODE` when empty) |
+| `invokePid` | String | Optional | Caller PID (used when filtering category queries by PID) |
+| `sourceChannel` | String | Optional | Channel source tag, default `"CLI"` (tagged only by `createMiniApp`) |
 
-### 全局默认值
+### Global defaults
 
-| 默认 | 值 | 用在 |
+| Default | Value | Used by |
 |---|---|---|
 | sourceChannel | `CLI` | createMiniApp |
-| appSlogan | `小程序简介待完善` | createMiniApp（简介空时补） |
-| appDesc | `小程序正在开发中，详细介绍待完善。` | createMiniApp（描述空时补） |
-| bundleId | `com.alipay.alipaywallet` | 多方法（支付宝端） |
-| version（CODE/SOURCE 构建） | `0.0.1` | uploadBuild CODE/SOURCE |
-| mainUrl（CODE/SOURCE 构建） | `/index.html` | uploadBuild CODE |
+| appSlogan | `Mini program introduction to be improved` | createMiniApp (filled in when the slogan is empty) |
+| appDesc | `Mini program under development; detailed introduction to be improved.` | createMiniApp (filled in when the description is empty) |
+| bundleId | `com.alipay.alipaywallet` | Multiple methods (Alipay client) |
+| version (CODE/SOURCE build) | `0.0.1` | uploadBuild CODE/SOURCE |
+| mainUrl (CODE/SOURCE build) | `/index.html` | uploadBuild CODE |
 
-### 不可逆操作 confirmToken（全局说明）
+### Irreversible operation confirmToken (global note)
 
-不可逆操作（`publishOnline` / `publishGray` / `offlineVersion` / `rollbackVersion` / `deleteMiniApp` / `deleteVersion` / `icpRevoke`）的 `confirmToken` 字段**被服务端完全忽略** —— 单步直接执行，无两步确认流程。
+The `confirmToken` field of irreversible operations (`publishOnline` / `publishGray` / `offlineVersion` / `rollbackVersion` / `deleteMiniApp` / `deleteVersion` / `icpRevoke`) is **completely ignored by the server** — execution is single-step and direct, with no two-step confirmation flow.
 
-- `DangerousOpConfirmResult.confirmRequired` 恒为 `false`
-- `DangerousOpConfirmer`（ZCache 两步实现）从未被注入或调用（死代码）
-- skill 层用法：skill 以温馨提示向用户说明影响并确认「yes」后**单次直接调用 facade**，传不传 `confirmToken` 无影响
+- `DangerousOpConfirmResult.confirmRequired` is always `false`
+- `DangerousOpConfirmer` (the ZCache two-step implementation) is never injected or called (dead code)
+- Skill-layer usage: after the skill uses a friendly prompt to explain the impact to the user and the user confirms "yes", it **calls the facade directly in a single call**; passing or omitting `confirmToken` has no effect
 
-### 错误码常量
+### Error code constants
 
-| 值 | 含义 |
+| Value | Meaning |
 |---|---|
-| `CLI_PARAM_INVALID` | 参数无效 |
-| `CLI_AUTH_FAIL` | 鉴权失败 |
-| `CLI_DANGEROUS_CONFIRM` | 危险操作确认失败 |
-| `CLI_KEY_SIGN_FAIL` | 加签核身失败 |
-| `CLI_INTERNAL_ERROR` | 内部异常 |
-| `CLI_NOT_SUPPORTED` | 不支持（如 `configKeySign` 在 minicenter 端、`icpSubmit` MCP 结构化提交未接入三期） |
-| `CLI_STATE_CONFLICT` | 状态机冲突 |
+| `CLI_PARAM_INVALID` | Invalid parameters |
+| `CLI_AUTH_FAIL` | Authentication failed |
+| `CLI_DANGEROUS_CONFIRM` | Dangerous operation confirmation failed |
+| `CLI_KEY_SIGN_FAIL` | Key signing identity verification failed |
+| `CLI_INTERNAL_ERROR` | Internal error |
+| `CLI_NOT_SUPPORTED` | Not supported (e.g. `configKeySign` on the minicenter side, `icpSubmit` MCP structured submission not integrated in Phase 3) |
+| `CLI_STATE_CONFLICT` | State machine conflict |
 
 ---
 
-## action / buildMode 枚举速查
+## action / buildMode Enum Quick Reference
 
-| 方法 | 字段 | 枚举值 | 默认 |
+| Method | Field | Enum values | Default |
 |---|---|---|---|
-| `uploadBuild` | `buildMode` | `SOURCE_AFTS` / `TEMPLATE` / `SOURCE`(兜底) | `SOURCE_AFTS` |
+| `uploadBuild` | `buildMode` | `SOURCE_AFTS` / `TEMPLATE` / `SOURCE`(fallback) | `SOURCE_AFTS` |
 | `auditApply` | `action` | `SUBMIT` / `QUERY` / `CANCEL` / `WITHDRAW` | `SUBMIT` |
-| `manageExperience` | `action` | `CREATE` / `QUERY` / `CANCEL` | 必填 |
-| `managePrivacy` | `action` | `APPLY` / `QUERY` / `CANCEL` | 必填 |
+| `manageExperience` | `action` | `CREATE` / `QUERY` / `CANCEL` | Required |
+| `managePrivacy` | `action` | `APPLY` / `QUERY` / `CANCEL` | Required |
 | `queryCategory` | `action` | `QUERY_TREE` / `REQUIRE_QUERY` / `GET_EDIT_URL` | `QUERY_TREE` |
 | `queryVersionList` | `action` | `LIST_QUERY` / `DETAIL_QUERY` | `LIST_QUERY` |
-| `manageSafeDomain` | `action` | `ADD` / `DELETE` / `QUERY` | 必填 |
+| `manageSafeDomain` | `action` | `ADD` / `DELETE` / `QUERY` | Required |
 | `publishGray` | `cancel` | `true` / `false` | `false` |
-| `configKeySign` | `action` | `CREATE_CONFIRM_PAGE` | 必填 |
+| `configKeySign` | `action` | `CREATE_CONFIRM_PAGE` | Required |
 
 ---
 
@@ -86,24 +86,24 @@ dev→minicenter 字段映射：
 
 `miniapprelease.createMiniApp`
 
-| 字段 | 类型 | 必填 | 默认 | 说明 |
+| Field | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `appName` | String | **必填** | — | 小程序名称（3-30 字符） |
-| `appEnglishName` | String | 选填 | null | 英文名 |
-| `appSlogan` | String | 选填 | `小程序简介待完善` | 简介 |
-| `appLogo` | String | 选填 | null | logo URL（非 http 时按 AFTS fileKey 处理） |
-| `categoryIds` | String | 选填 | null | 类目 ID 列表，逗号分隔；创建不依赖类目 |
-| `serviceTel` | String | 选填 | null | 客服电话 |
-| `serviceMail` | String | 选填 | null | 客服邮箱 |
-| `appDesc` | String | 选填 | `小程序正在开发中，详细介绍待完善。` | 描述 |
-| `sourceChannel` | String | 选填 | `CLI` | 渠道来源标 |
+| `appName` | String | **Required** | — | Mini program name (3-30 characters) |
+| `appEnglishName` | String | Optional | null | English name |
+| `appSlogan` | String | Optional | `Mini program introduction to be improved` | Slogan |
+| `appLogo` | String | Optional | null | Logo URL (treated as an AFTS fileKey if not http) |
+| `categoryIds` | String | Optional | null | Comma-separated category ID list; creation does not depend on categories |
+| `serviceTel` | String | Optional | null | Customer service phone |
+| `serviceMail` | String | Optional | null | Customer service email |
+| `appDesc` | String | Optional | `Mini program under development; detailed introduction to be improved.` | Description |
+| `sourceChannel` | String | Optional | `CLI` | Channel source tag |
 
 ```json
 {"request":{
-  "appName": "茶语小程序",
+  "appName": "ChaYu Mini Program",
   "appEnglishName": "ChayuMiniApp",
-  "appSlogan": "茶文化社区",
-  "appDesc": "茶文化爱好者社区小程序",
+  "appSlogan": "Tea culture community",
+  "appDesc": "Community mini program for tea culture enthusiasts",
   "categoryIds": "12,13",
   "serviceTel": "0571-12345678",
   "serviceMail": "service@chayu.com",
@@ -112,11 +112,11 @@ dev→minicenter 字段映射：
 }}
 ```
 
-C 代 B 创建（加 `isvAppId`）：
+C acting on behalf of B creation (add `isvAppId`):
 
 ```json
 {"request":{
-  "appName": "商家小程序",
+  "appName": "Merchant Mini Program",
   "isvAppId": "2021000000000001",
   "sourceChannel": "CLI"
 }}
@@ -128,16 +128,16 @@ C 代 B 创建（加 `isvAppId`）：
 
 `miniapprelease.configKeySign`
 
-已在 developerportal 接口加签中实现;不走 minicenter。
+Already implemented in developerportal key signing; does not go through minicenter.
 
-| 字段 | 类型 | 必填 | 默认 | 说明 |
+| Field | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `action` | String | **必填** | — | 必须为 `CREATE_CONFIRM_PAGE`（仅支持生成核身页一步） |
-| `appId` | String | **必填** | — | 小程序 appId |
-| `publicKey` | String | **必填** | — | RSA2 应用公钥（用户用官方工具自生成，skill 不代生成） |
-| `signType` | String | 选填 | `RSA2` | 签名类型 |
+| `action` | String | **Required** | — | Must be `CREATE_CONFIRM_PAGE` (only supports the generate identity verification page step) |
+| `appId` | String | **Required** | — | Mini program appId |
+| `publicKey` | String | **Required** | — | RSA2 application public key (generated by the user with the official tool; the skill does not generate it) |
+| `signType` | String | Optional | `RSA2` | Signature type |
 
-写密钥由核身页扫码后平台自动完成，无独立确认步。`keyConfirmToken` 仅出现在返回中，入参不消费。
+Writing the key is completed automatically by the platform after scanning the identity verification page; there is no separate confirmation step. `keyConfirmToken` only appears in responses and is not consumed as an input parameter.
 
 ```json
 {"request":{
@@ -152,23 +152,23 @@ C 代 B 创建（加 `isvAppId`）：
 
 ## 3. uploadBuild
 
-`miniapprelease.uploadBuild` —— **2 种 buildMode**(CODE 已删除)
+`miniapprelease.uploadBuild` — **2 buildMode values** (CODE removed)
 
-| 公共字段 | 必填 | 默认 |
+| Common field | Required | Default |
 |---|---|---|
-| `appId` | **必填** | — |
-| `buildMode` | 选填 | `SOURCE_AFTS` |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` |
-| `version` | **必填** | — |
-| `isvAppId` | 选填 | null |
+| `appId` | **Required** | — |
+| `buildMode` | Optional | `SOURCE_AFTS` |
+| `bundleId` | Optional | `com.alipay.alipaywallet` |
+| `version` | **Required** | — |
+| `isvAppId` | Optional | null |
 
-### 3a. SOURCE_AFTS（默认⭐推荐）
+### 3a. SOURCE_AFTS (default, ⭐ recommended)
 
-| 字段 | 必填 |
+| Field | Required |
 |---|---|
-| `packageUrl` | **必填**（AFTS fileKey，非 http URL） |
+| `packageUrl` | **Required** (AFTS fileKey, not an http URL) |
 
-服务端：fileKey → `downloadFile` → zip→tar → pkgcore → `doBuildByCode`。自动 strip macOS 元数据。
+Server side: fileKey → `downloadFile` → zip→tar → pkgcore → `doBuildByCode`. macOS metadata is stripped automatically.
 
 ```json
 {"request":{
@@ -179,19 +179,19 @@ C 代 B 创建（加 `isvAppId`）：
 }}
 ```
 
-### 3b. TEMPLATE（模板实例化，已支持）
+### 3b. TEMPLATE (template instantiation, supported)
 
-模板构建已端到端支持:从模板实例化构建得到新版本;默认返回 O 站隐私管理页 URL。
+Template builds are supported end to end: a new version is built by instantiating from a template; by default, the Open Platform privacy management page URL is returned.
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Notes |
 |---|---|---|
-| `appId` | **必填** | 实例化到哪个小程序 |
-| `templateId` | **必填** | 实例化自哪个模板 |
-| `templateVersion` | 选填(建议传) | 指定所用模板版本;不传走"模板存在上架版本"判定,无则 `MINI_APP_PACKAGE_INFO_NOT_EXIST` |
-| `version` | **必填** | 实例化生成的新版本号(目标小程序的新版本,非模板版本) |
-| `extJson` | 选填 | 模板扩展参数 JSON(ext.json),被 `buildExtJson` 处理 |
-| `bundleId` | 选填 | 端标识,默认 `com.alipay.alipaywallet`(底层 DTO 字段是小写 `bundleid`,facade 已转换) |
-| `isvAppId` | C代B/托管模式必填 | 三方鉴权:校验小程序是否授权给该三方;自建模式 `skipAuthCheck` 跳过 |
+| `appId` | **Required** | Which mini program to instantiate into |
+| `templateId` | **Required** | Which template to instantiate from |
+| `templateVersion` | Optional (recommended) | Template version to use; if omitted, falls back to the "template has a published version" determination, and if none exists, `MINI_APP_PACKAGE_INFO_NOT_EXIST` |
+| `version` | **Required** | New version number generated by instantiation (the target mini program's new version, not the template version) |
+| `extJson` | Optional | Template extension parameters JSON (ext.json), processed by `buildExtJson` |
+| `bundleId` | Optional | Client identifier, default `com.alipay.alipaywallet` (the underlying DTO field is lowercase `bundleid`; the facade converts it) |
+| `isvAppId` | Required for C-on-behalf-of-B / hosted mode | Third-party auth: verifies whether the mini program is authorized to that third party; in self-built mode `skipAuthCheck` skips it |
 
 ```json
 {"request":{
@@ -204,7 +204,7 @@ C 代 B 创建（加 `isvAppId`）：
 }}
 ```
 
-C代B(操作员代主账号创建)加 `isvAppId`:
+C acting on behalf of B (operator creates on behalf of the main account) adds `isvAppId`:
 
 ```json
 {"request":{
@@ -216,11 +216,11 @@ C代B(操作员代主账号创建)加 `isvAppId`:
 }}
 ```
 
-### 3c. SOURCE（小工程兜底，base64 over RPC）
+### 3c. SOURCE (small-project fallback, base64 over RPC)
 
-| 字段 | 必填 |
+| Field | Required |
 |---|---|
-| `sourceZipBase64` | **必填** |
+| `sourceZipBase64` | **Required** |
 
 ```json
 {"request":{
@@ -231,9 +231,9 @@ C代B(操作员代主账号创建)加 `isvAppId`:
 }}
 ```
 
-### ~~CODE（已删除）~~
+### ~~CODE (removed)~~
 
-CODE 模式已删除(bug Dima 2026092000119259666):fileKey 非 http URL → SSRF `PROTOCOL_NOT_ALLOWED`。用 `source_afts` 替代。
+CODE mode has been removed (bug Dima 2026092000119259666): fileKey is not an http URL → SSRF `PROTOCOL_NOT_ALLOWED`. Use `source_afts` instead.
 
 ---
 
@@ -241,12 +241,12 @@ CODE 模式已删除(bug Dima 2026092000119259666):fileKey 非 http URL → SSRF
 
 `miniapprelease.queryBuildStatus`
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `packageId` | **必填** | — | 构建包 ID，取自 `uploadBuild` 返回 |
-| `version` | **必填** | — | 上传时的版本号,取自 `uploadBuild` 的 version;空会报 `CLI_PARAM_INVALID` |
-| `bundleId` | 选填 | null | — |
+| `appId` | **Required** | — | — |
+| `packageId` | **Required** | — | Build package ID, taken from the `uploadBuild` response |
+| `version` | **Required** | — | Version number at upload, taken from `uploadBuild`'s version; empty returns `CLI_PARAM_INVALID` |
+| `bundleId` | Optional | null | — |
 
 ```json
 {"request":{
@@ -262,37 +262,37 @@ CODE 模式已删除(bug Dima 2026092000119259666):fileKey 非 http URL → SSRF
 
 `miniapprelease.auditApply`
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `action` | 选填 | `SUBMIT` | `SUBMIT` / `QUERY` / `CANCEL` / `WITHDRAW`；null 或非 QUERY/CANCEL/WITHDRAW 均走 SUBMIT |
-| `version` | SUBMIT 选填 / QUERY 选填 / CANCEL/WITHDRAW 必填 | SUBMIT 空→服务端查最新开发中版本 | 版本号 |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` | — |
-| `auditNote` | 选填 | null | 提审备注/版本描述（仅 SUBMIT 消费） |
-| `auditParams` | 选填 | null | 提审额外参数 JSON |
-| `cancel` / `cancelReason` | **废弃** | — | 旧字段;改用 action=CANCEL/WITHDRAW 实现撤审/退回,不再消费 |
+| `appId` | **Required** | — | — |
+| `action` | Optional | `SUBMIT` | `SUBMIT` / `QUERY` / `CANCEL` / `WITHDRAW`; null or anything other than QUERY/CANCEL/WITHDRAW goes to SUBMIT |
+| `version` | SUBMIT optional / QUERY optional / CANCEL/WITHDRAW required | For SUBMIT, empty → server queries the latest in-development version | Version number |
+| `bundleId` | Optional | `com.alipay.alipaywallet` | — |
+| `auditNote` | Optional | null | Submission remark / version description (consumed by SUBMIT only) |
+| `auditParams` | Optional | null | Extra submission parameters JSON |
+| `cancel` / `cancelReason` | **Deprecated** | — | Legacy fields; use action=CANCEL/WITHDRAW to withdraw/return; no longer consumed |
 
-### 5a. SUBMIT（默认，提审）
+### 5a. SUBMIT (default, submit for review)
 
 ```json
 {"request":{
   "appId": "2021000000000002",
   "action": "SUBMIT",
   "version": "1.0.0",
-  "auditNote": "首版:菜单浏览+点单+自取核销"
+  "auditNote": "First version: menu browsing + ordering + self-pickup redemption"
 }}
 ```
 
-version 省略时服务端自动取最新开发中版本：
+When version is omitted, the server automatically picks the latest in-development version:
 
 ```json
 {"request":{
   "appId": "2021000000000002",
-  "auditNote": "首版提审"
+  "auditNote": "First-version submission for review"
 }}
 ```
 
-### 5b. QUERY（查审核状态）
+### 5b. QUERY (check review status)
 
 ```json
 {"request":{
@@ -309,7 +309,7 @@ version 省略时服务端自动取最新开发中版本：
 }}
 ```
 
-### 5c. CANCEL（撤审）
+### 5c. CANCEL (withdraw review)
 
 ```json
 {"request":{
@@ -319,9 +319,9 @@ version 省略时服务端自动取最新开发中版本：
 }}
 ```
 
-撤回审核中版本,返 AuditApplyResult(auditStatus=CANCELED)。非不可逆操作,skill 轻量提示。
+Withdraws the version under review and returns AuditApplyResult(auditStatus=CANCELED). Not an irreversible operation; the skill gives a light-weight prompt.
 
-### 5d. WITHDRAW（退回开发）
+### 5d. WITHDRAW (return to development)
 
 ```json
 {"request":{
@@ -331,20 +331,20 @@ version 省略时服务端自动取最新开发中版本：
 }}
 ```
 
-审核中版本退回开发,返 AuditApplyResult(auditStatus=WITHDRAWN)。
+Returns the version under review back to development and returns AuditApplyResult(auditStatus=WITHDRAWN).
 
 ---
 
 ## 6. publishOnline
 
-`miniapprelease.publishOnline` —— 不可逆操作（`confirmToken` 忽略，单步直执）
+`miniapprelease.publishOnline` — irreversible operation (`confirmToken` ignored, executed directly in one step)
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `version` | **必填** | — | 须已审核通过 |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` | — |
-| `confirmToken` | **忽略** | — | 字段保留但服务端不读 |
+| `appId` | **Required** | — | — |
+| `version` | **Required** | — | Must have passed review |
+| `bundleId` | Optional | `com.alipay.alipaywallet` | — |
+| `confirmToken` | **Ignored** | — | Field is kept but the server does not read it |
 
 ```json
 {"request":{
@@ -357,20 +357,20 @@ version 省略时服务端自动取最新开发中版本：
 
 ## 7. publishGray
 
-`miniapprelease.publishGray` —— 不可逆操作（`confirmToken` 忽略，单步直执）
+`miniapprelease.publishGray` — irreversible operation (`confirmToken` ignored, executed directly in one step)
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `version` | **必填** | — | 须已审核通过 |
-| `cancel` | 选填 | `false` | `true`=取消灰度回正式版；`false`=发起/调整灰度 |
-| `grayStrategy` | `cancel=false` **必填**；`cancel=true` 可空 | — | 裸百分比如 `"10"`=10%；或维度前缀 `p10`/`d20`/`a30`（用户/设备/appId）；裸数字自动归一化为 `p` 前缀 |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` | — |
-| `confirmToken` | **忽略** | — | minicenter 转发前显式 clear |
+| `appId` | **Required** | — | — |
+| `version` | **Required** | — | Must have passed review |
+| `cancel` | Optional | `false` | `true` = cancel gray release and return to the formal version; `false` = start/adjust gray release |
+| `grayStrategy` | **Required** when `cancel=false`; nullable when `cancel=true` | — | Bare percentage such as `"10"` = 10%; or dimension prefix `p10`/`d20`/`a30` (user/device/appId); bare numbers are automatically normalized with the `p` prefix |
+| `bundleId` | Optional | `com.alipay.alipaywallet` | — |
+| `confirmToken` | **Ignored** | — | Explicitly cleared before minicenter forwarding |
 
-### 7a. cancel=false（发起/调整灰度）
+### 7a. cancel=false (start/adjust gray release)
 
-裸比例：
+Bare percentage:
 
 ```json
 {"request":{
@@ -381,7 +381,7 @@ version 省略时服务端自动取最新开发中版本：
 }}
 ```
 
-维度策略（设备 20%）：
+Dimension strategy (20% of devices):
 
 ```json
 {"request":{
@@ -392,7 +392,7 @@ version 省略时服务端自动取最新开发中版本：
 }}
 ```
 
-### 7b. cancel=true（取消灰度）
+### 7b. cancel=true (cancel gray release)
 
 ```json
 {"request":{
@@ -408,14 +408,14 @@ version 省略时服务端自动取最新开发中版本：
 
 `miniapprelease.manageExperience`
 
-dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直接返 `status="BUILDING"`），RPC 超时 3s→6s。
+dev impl special case: the CREATE action has a 30s idempotency cache (same appId+version within 30s returns `status="BUILDING"` directly), RPC timeout 3s→6s.
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `action` | **必填** | — | `CREATE` / `QUERY` / `CANCEL`；空或不匹配 → `CLI_PARAM_INVALID` |
-| `version` | CREATE/CANCEL **必填**（下游依赖）/ QUERY 可空 | QUERY 空时自动取最新版本 | QUERY 显式传入时严格使用传入版本，不调用最新版本查询 |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` | — |
+| `appId` | **Required** | — | — |
+| `action` | **Required** | — | `CREATE` / `QUERY` / `CANCEL`; empty or unmatched → `CLI_PARAM_INVALID` |
+| `version` | CREATE/CANCEL **Required** (downstream dependency) / QUERY nullable | For QUERY, empty automatically picks the latest version | When explicitly passed for QUERY, the passed version is used strictly, without querying for the latest version |
+| `bundleId` | Optional | `com.alipay.alipaywallet` | — |
 
 ### 8a. CREATE
 
@@ -450,16 +450,16 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 
 ## 9. managePrivacy
 
-`miniapprelease.managePrivacy` —— 隐私政策管理;APPLY 默认返回隐私管理页链接,CANCEL 已支持
+`miniapprelease.managePrivacy` — privacy policy management; APPLY returns the privacy management page link by default, CANCEL is supported
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `action` | **必填** | — | `APPLY` / `QUERY` / `CANCEL` |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` | APPLY 拼 O 站隐私管理页 URL 用 |
-| `storageLocation` / `replyCycle` 等 | 选填 | — | APPLY MCP 模式（mcpMode=true）消费；URL 模式（mcpMode=false）不消费 |
+| `appId` | **Required** | — | — |
+| `action` | **Required** | — | `APPLY` / `QUERY` / `CANCEL` |
+| `bundleId` | Optional | `com.alipay.alipaywallet` | Used by APPLY to build the Open Platform privacy management page URL |
+| `storageLocation` / `replyCycle` etc. | Optional | — | Consumed in APPLY MCP mode (mcpMode=true); not consumed in URL mode (mcpMode=false) |
 
-> APPLY 返回 JSON 含 `mcpMode` 开关。`mcpMode=false`（默认）→ 返隐私管理页 URL,skill 渲染给用户浏览器操作;`mcpMode=true` → CLI 直接提交,返 message。skill 读 mcpMode 做分支。CANCEL/QUERY 不受开关影响。
+> The JSON returned by APPLY includes an `mcpMode` switch. `mcpMode=false` (default) → returns the privacy management page URL, which the skill renders for the user to operate in a browser; `mcpMode=true` → the CLI submits directly and returns a message. The skill reads mcpMode to branch. CANCEL/QUERY are not affected by the switch.
 
 ### 9a. APPLY
 
@@ -470,17 +470,17 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 }}
 ```
 
-返回（mcpMode=false，开关关闭）:
+Response (mcpMode=false, switch off):
 ```json
-{"mcpMode":false,"url":"https://open.alipay.com/develop/privacy/mini/privacyManagement?appId=2021000000000002&bundleId=com.alipay.alipaywallet&edit=true&source=draft&usePrivacyType=template&from=","tips":"请在浏览器打开以下链接完成隐私政策配置"}
+{"mcpMode":false,"url":"https://open.alipay.com/develop/privacy/mini/privacyManagement?appId=2021000000000002&bundleId=com.alipay.alipaywallet&edit=true&source=draft&usePrivacyType=template&from=","tips":"Please open the following link in a browser to complete the privacy policy configuration"}
 ```
 
-返回（mcpMode=true，开关打开）:
+Response (mcpMode=true, switch on):
 ```json
-{"mcpMode":true,"message":"隐私政策已提交"}
+{"mcpMode":true,"message":"Privacy policy submitted"}
 ```
 
-### 9b. QUERY（查在线隐私版本）
+### 9b. QUERY (query online privacy version)
 
 ```json
 {"request":{
@@ -489,7 +489,7 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 }}
 ```
 
-### 9c. CANCEL（撤销隐私政策）
+### 9c. CANCEL (revoke privacy policy)
 
 ```json
 {"request":{
@@ -498,7 +498,7 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 }}
 ```
 
-撤销生效隐私版,返"隐私政策已撤销"。可重新创建。
+Revokes the active privacy policy and returns "Privacy policy revoked". It can be created again.
 
 ---
 
@@ -506,15 +506,15 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 
 `miniapprelease.queryCategory`
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `action` | 选填 | `QUERY_TREE` | `QUERY_TREE` / `REQUIRE_QUERY` / `GET_EDIT_URL` |
-| `appId` | QUERY_TREE 不用 / REQUIRE_QUERY 选填 / GET_EDIT_URL **必填** | — | REQUIRE_QUERY：传→查已选类目资质；不传→按 `invokePid` 查可选类目 |
-| `invokePid` | 选填 | — | REQUIRE_QUERY 无 appId 时按 invokePid 查 |
-| `filter` | 选填 | `false` | true=只返当前 PID 可申请类目（仅 QUERY_TREE） |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` | GET_EDIT_URL 拼 O 站编辑页 URL |
+| `action` | Optional | `QUERY_TREE` | `QUERY_TREE` / `REQUIRE_QUERY` / `GET_EDIT_URL` |
+| `appId` | Not used by QUERY_TREE / optional for REQUIRE_QUERY / **required** for GET_EDIT_URL | — | REQUIRE_QUERY: passed → query qualifications of selected categories; not passed → query selectable categories by `invokePid` |
+| `invokePid` | Optional | — | Used by REQUIRE_QUERY to look up by invokePid when there is no appId |
+| `filter` | Optional | `false` | true = return only categories the current PID can apply for (QUERY_TREE only) |
+| `bundleId` | Optional | `com.alipay.alipaywallet` | Used by GET_EDIT_URL to build the Open Platform edit page URL |
 
-### 10a. QUERY_TREE（默认，查类目树）
+### 10a. QUERY_TREE (default, query category tree)
 
 ```json
 {"request":{
@@ -524,9 +524,9 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 }}
 ```
 
-### 10b. REQUIRE_QUERY（查类目要求/可选类目）
+### 10b. REQUIRE_QUERY (query category requirements / selectable categories)
 
-有 appId（查已选类目资质）：
+With appId (query qualifications of selected categories):
 
 ```json
 {"request":{
@@ -535,7 +535,7 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 }}
 ```
 
-无 appId（按 invokePid 查可选类目）：
+Without appId (query selectable categories by invokePid):
 
 ```json
 {"request":{
@@ -544,7 +544,7 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 }}
 ```
 
-### 10c. GET_EDIT_URL（返 O 站类目/基础信息编辑页 URL，二期起 skill 不再引导）
+### 10c. GET_EDIT_URL (returns the Open Platform category/basic info edit page URL; no longer guided by the skill since Phase 2)
 
 ```json
 {"request":{
@@ -553,45 +553,45 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 }}
 ```
 
-> 二期去页面化：类目设置/基础信息修改改走 `modifyBaseInfo`（带 `categoryIds` 直存），skill 不再调用 GET_EDIT_URL 引导用户去页面。本 action 保留仅为平台侧能力完整，仍可返回编辑页 URL。
+> Phase 2 de-paging: category setup / basic info changes go through `modifyBaseInfo` (with `categoryIds` stored directly), and the skill no longer calls GET_EDIT_URL to guide users to a page. This action is retained only for platform-side completeness and can still return the edit page URL.
 
 ---
 
 ## 11. modifyBaseInfo
 
-`miniapprelease.modifyBaseInfo` —— 无 action 分支，仅修改；查询走 `queryMiniAppDetail`。
+`miniapprelease.modifyBaseInfo` — no action branching, modify only; use `queryMiniAppDetail` to query.
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `appName` | 改名时必传 | — | 改名次数限每自然年 2 次,先 `queryNameModifyCount` 查剩余 |
-| `appEnglishName` | 选填 | null | — |
-| `appSlogan` | 选填 | null | — |
-| `appLogo` | 选填 | null | logo URL（非 http 按 AFTS fileKey） |
-| `categoryIds` | 选填 | null | 类目 ID 列表，逗号分隔 |
-| `appDesc` | 选填 | null | — |
-| `serviceTel` | 选填 | null | — |
-| `serviceMail` | 选填 | null | — |
-| `incrementalUpdate` | 选填 | `null`（false=全量覆盖；true=未传字段从当前详情补齐，防 minicore 全量覆盖清空） | — |
+| `appId` | **Required** | — | — |
+| `appName` | Required when renaming | — | Rename limit is 2 times per calendar year; check the remaining count with `queryNameModifyCount` first |
+| `appEnglishName` | Optional | null | — |
+| `appSlogan` | Optional | null | — |
+| `appLogo` | Optional | null | Logo URL (treated as AFTS fileKey if not http) |
+| `categoryIds` | Optional | null | Comma-separated category ID list |
+| `appDesc` | Optional | null | — |
+| `serviceTel` | Optional | null | — |
+| `serviceMail` | Optional | null | — |
+| `incrementalUpdate` | Optional | `null` (false = full overwrite; true = fields not passed are filled from current details to prevent minicore from clearing them with a full overwrite) | — |
 
-增量改名：
+Incremental rename:
 
 ```json
 {"request":{
   "appId": "2021000000000002",
-  "appName": "茶语小程序新名",
+  "appName": "ChaYu Mini Program New Name",
   "incrementalUpdate": true
 }}
 ```
 
-全量修改：
+Full modification:
 
 ```json
 {"request":{
   "appId": "2021000000000002",
-  "appName": "茶语小程序",
-  "appSlogan": "茶文化社区",
-  "appDesc": "茶文化爱好者社区",
+  "appName": "ChaYu Mini Program",
+  "appSlogan": "Tea culture community",
+  "appDesc": "Community for tea culture enthusiasts",
   "categoryIds": "12,13",
   "serviceTel": "0571-12345678",
   "serviceMail": "service@chayu.com",
@@ -606,16 +606,16 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 
 `miniapprelease.queryVersionList`
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `action` | 选填 | `LIST_QUERY` | `LIST_QUERY` / `DETAIL_QUERY` |
-| `version` | DETAIL_QUERY **必填** / LIST_QUERY 选填 | — | DETAIL_QUERY 指定查哪个版本 |
-| `pageNo` | LIST_QUERY 选填 | `1` | null / <1 → `CLI_PARAM_INVALID` |
-| `pageSize` | LIST_QUERY 选填 | `20` | null / <1 → `CLI_PARAM_INVALID` |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` | — |
+| `appId` | **Required** | — | — |
+| `action` | Optional | `LIST_QUERY` | `LIST_QUERY` / `DETAIL_QUERY` |
+| `version` | **Required** for DETAIL_QUERY / optional for LIST_QUERY | — | DETAIL_QUERY: which version to query |
+| `pageNo` | Optional for LIST_QUERY | `1` | null / <1 → `CLI_PARAM_INVALID` |
+| `pageSize` | Optional for LIST_QUERY | `20` | null / <1 → `CLI_PARAM_INVALID` |
+| `bundleId` | Optional | `com.alipay.alipaywallet` | — |
 
-### 12a. LIST_QUERY（默认，版本列表）
+### 12a. LIST_QUERY (default, version list)
 
 ```json
 {"request":{
@@ -626,7 +626,7 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 }}
 ```
 
-### 12b. DETAIL_QUERY（版本详情）
+### 12b. DETAIL_QUERY (version details)
 
 ```json
 {"request":{
@@ -640,13 +640,13 @@ dev impl 特殊：CREATE action 30s 幂等缓存（同 appId+version 30s 内直�
 
 ## 13. queryNameModifyCount
 
-`miniapprelease.queryNameModifyCount` —— **入参裸 `String appId`，无 request 对象**
+`miniapprelease.queryNameModifyCount` — **input parameter is a bare `String appId`, no request object**
 
-| 参数 | 必填 | 说明 |
+| Parameter | Required | Notes |
 |---|---|---|
-| `appId` | **必填** | 小程序 appId |
+| `appId` | **Required** | Mini program appId |
 
-MCP 兜底 JSON 用扁平入参（**不要套 `{request:{...}}` 信封**）：
+The MCP fallback JSON uses a flat input parameter (**do not wrap it in a `{request:{...}}` envelope**):
 
 ```json
 "2021000000000002"
@@ -658,11 +658,11 @@ MCP 兜底 JSON 用扁平入参（**不要套 `{request:{...}}` 信封**）：
 
 `miniapprelease.manageSafeDomain`
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `action` | **必填** | — | `ADD` / `DELETE` / `QUERY` |
-| `safeDomain` | ADD/DELETE **必填** / QUERY 可空 | — | 域名，如 `api.example.com` |
+| `appId` | **Required** | — | — |
+| `action` | **Required** | — | `ADD` / `DELETE` / `QUERY` |
+| `safeDomain` | **Required** for ADD/DELETE / nullable for QUERY | — | Domain, e.g. `api.example.com` |
 
 ### 14a. ADD
 
@@ -697,15 +697,15 @@ MCP 兜底 JSON 用扁平入参（**不要套 `{request:{...}}` 信封**）：
 
 ## 15. deleteMiniApp
 
-`miniapprelease.deleteMiniApp` —— 不可逆操作;真实删除
+`miniapprelease.deleteMiniApp` — irreversible operation; actual deletion
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `confirmToken` | **忽略** | — | 字段保留但服务端不读 |
+| `appId` | **Required** | — | — |
+| `confirmToken` | **Ignored** | — | Field is kept but the server does not read it |
 
-**当前行为**：真实删除小程序实例。
-PreCheck 约束（PreCheckOrchestrator.preCheckDeleteMiniApp）：已上架 → `CLI_STATE_CONFLICT`「请先下架」；存在体验版 → `CLI_STATE_CONFLICT`「请先取消体验版」；类型/存在性校验。
+**Current behavior**: actually deletes the mini program instance.
+PreCheck constraints (PreCheckOrchestrator.preCheckDeleteMiniApp): already published online → `CLI_STATE_CONFLICT` "Please take it offline first"; experience version exists → `CLI_STATE_CONFLICT` "Please cancel the experience version first"; type/existence checks.
 
 ```json
 {"request":{
@@ -717,14 +717,14 @@ PreCheck 约束（PreCheckOrchestrator.preCheckDeleteMiniApp）：已上架 → 
 
 ## 16. offlineVersion
 
-`miniapprelease.offlineVersion` —— 不可逆操作（`confirmToken` 忽略）
+`miniapprelease.offlineVersion` — irreversible operation (`confirmToken` ignored)
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `version` | **必填** | — | 要下架的版本号 |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` | — |
-| `confirmToken` | **忽略** | — | — |
+| `appId` | **Required** | — | — |
+| `version` | **Required** | — | Version number to take offline |
+| `bundleId` | Optional | `com.alipay.alipaywallet` | — |
+| `confirmToken` | **Ignored** | — | — |
 
 ```json
 {"request":{
@@ -737,16 +737,16 @@ PreCheck 约束（PreCheckOrchestrator.preCheckDeleteMiniApp）：已上架 → 
 
 ## 17. rollbackVersion
 
-`miniapprelease.rollbackVersion` —— 不可逆操作（`confirmToken` 忽略）；**复用 `OfflineVersionRequest`**（与 offlineVersion 共用 DTO）
+`miniapprelease.rollbackVersion` — irreversible operation (`confirmToken` ignored); **reuses `OfflineVersionRequest`** (shares the DTO with offlineVersion)
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `version` | **必填** | — | **当前已上架版本号**(RELEASE 状态),不是回滚目标版本;服务端据此查到该版本并内部找已下架的前一版本实现回滚切换;传非 RELEASE 版本会 `CAN_NOT_ROLLBACK_WITHOUT_ONLINE` |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` | — |
-| `confirmToken` | **忽略** | — | — |
+| `appId` | **Required** | — | — |
+| `version` | **Required** | — | **Currently published online version number** (RELEASE state), not the rollback target version; the server uses it to look up that version and internally finds the previous offline version to perform the rollback switch; passing a non-RELEASE version yields `CAN_NOT_ROLLBACK_WITHOUT_ONLINE` |
+| `bundleId` | Optional | `com.alipay.alipaywallet` | — |
+| `confirmToken` | **Ignored** | — | — |
 
-> ⚠️ skill 调用前必须先 `version ls` 查当前 RELEASE 版本号用作入参;回滚目标由用户从已下架版本中自行选择(skill 展示 + 询问),但 `version` 参数传的是**当前上线版本号**不是目标版本号。
+> ⚠️ Before calling, the skill must first run `version ls` to get the current RELEASE version number for the input parameter; the rollback target is chosen by the user from offline versions (the skill displays them and asks), but the `version` parameter is the **current online version number**, not the target version number.
 
 ```json
 {"request":{
@@ -761,19 +761,19 @@ PreCheck 约束（PreCheckOrchestrator.preCheckDeleteMiniApp）：已上架 → 
 
 `miniapprelease.queryMiniAppList`
 
-dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequest()`（pageNo=1/pageSize=20），因为 MCP 网关会把空入参映射成 null。
+dev impl special case: `request == null` does not raise an error and defaults to `new QueryMiniAppListRequest()` (pageNo=1/pageSize=20), because the MCP gateway maps empty input parameters to null.
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appName` | 选填 | null | 模糊匹配名称（不区分大小写） |
-| `appId` | 选填 | null | 精确过滤 |
-| `appStatus` | 选填 | null | 状态过滤，如 `ONLINE` / `DEVELOPING` |
-| `pageNo` | 选填 | `1` | — |
-| `pageSize` | 选填 | `20` | — |
+| `appName` | Optional | null | Fuzzy name match (case-insensitive) |
+| `appId` | Optional | null | Exact filter |
+| `appStatus` | Optional | null | Status filter, e.g. `ONLINE` / `DEVELOPING` |
+| `pageNo` | Optional | `1` | — |
+| `pageSize` | Optional | `20` | — |
 
 ```json
 {"request":{
-  "appName": "茶",
+  "appName": "tea",
   "pageNo": 1,
   "pageSize": 20,
   "appStatus": "ONLINE"
@@ -786,20 +786,20 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 
 `miniapprelease.queryMiniAppDetail`
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | — |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` | — |
-| `includeBasicInfo` | 选填 | `true` | 基础信息 |
-| `includeVersions` | 选填 | `true` | 版本列表 |
-| `includePrivacyStatus` | 选填 | `true` | 隐私状态 |
-| `includeExperience` | 选填 | `false` | 体验版状态 |
-| `includeSafeDomain` | 选填 | `true` | 域名白名单 |
-| `includeSecurityKeys` | 选填 | `false` | 密钥信息(须传 true 才填充) |
-| `includeServiceConfig` | 选填 | `false` | 服务配置(须传 true 才填充;含 gatewayUrl/encryptType/openidEnabled/msgSubscriptionList) |
-| `versionLimit` | 选填 | `5` | 版本列表最多返 N 条 |
+| `appId` | **Required** | — | — |
+| `bundleId` | Optional | `com.alipay.alipaywallet` | — |
+| `includeBasicInfo` | Optional | `true` | Basic info |
+| `includeVersions` | Optional | `true` | Version list |
+| `includePrivacyStatus` | Optional | `true` | Privacy status |
+| `includeExperience` | Optional | `false` | Experience version status |
+| `includeSafeDomain` | Optional | `true` | Domain whitelist |
+| `includeSecurityKeys` | Optional | `false` | Key info (populated only when true is passed) |
+| `includeServiceConfig` | Optional | `false` | Service configuration (populated only when true is passed; includes gatewayUrl/encryptType/openidEnabled/msgSubscriptionList) |
+| `versionLimit` | Optional | `5` | Maximum number of entries returned in the version list |
 
-全量查询：
+Full query:
 
 ```json
 {"request":{
@@ -813,7 +813,7 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 }}
 ```
 
-轻量查询（仅基础信息）：
+Lightweight query (basic info only):
 
 ```json
 {"request":{
@@ -829,24 +829,24 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 
 ## 20. icpSubmit
 
-`miniapprelease.icpSubmit` —— 备案提交。返回 JSON 含 `mcpMode` 开关;mcpMode=false 返备案页 URL(用户浏览器人工填);mcpMode=true 走 CLI 结构化提交(当前暂未接入)。
+`miniapprelease.icpSubmit` — ICP filing submission. The returned JSON includes an `mcpMode` switch; mcpMode=false returns the ICP filing page URL (the user fills it manually in a browser); mcpMode=true uses CLI structured submission (not yet integrated).
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | 哪个小程序 |
-| `entityType` | 选填 | null | 主体类型(MCP 模式消费) |
-| `legalPersonName` / `legalPersonIdCard` / `legalPersonPhone` | 选填 | null | 负责人信息(MCP 模式消费) |
-| `mainCategory` | 选填 | null | 主营类目(MCP 模式消费) |
-| `provinceId` | 选填 | null | 省份(MCP 模式消费) |
+| `appId` | **Required** | — | Which mini program |
+| `entityType` | Optional | null | Entity type (consumed in MCP mode) |
+| `legalPersonName` / `legalPersonIdCard` / `legalPersonPhone` | Optional | null | Responsible person info (consumed in MCP mode) |
+| `mainCategory` | Optional | null | Main category (consumed in MCP mode) |
+| `provinceId` | Optional | null | Province (consumed in MCP mode) |
 
-返回（mcpMode=false，开关关闭）:
+Response (mcpMode=false, switch off):
 ```json
-{"mcpMode":false,"url":"https://open.alipay.com/platform/portal/icp.htm?appId=2021000000000002","tips":"请在浏览器打开以下链接完成备案材料提交(需上传材料 + 人脸核验 + 工信部短信验证)"}
+{"mcpMode":false,"url":"https://open.alipay.com/platform/portal/icp.htm?appId=2021000000000002","tips":"Please open the following link in a browser to submit the ICP filing materials (uploading materials + face verification + MIIT SMS verification required)"}
 ```
 
-返回（mcpMode=true，开关打开）:
+Response (mcpMode=true, switch on):
 ```json
-{"mcpMode":true,"message":"MCP 结构化备案提交暂未接入,请先在开放平台管理台人工备案"}
+{"mcpMode":true,"message":"MCP structured ICP filing submission is not yet integrated; please file manually in the Open Platform admin console first"}
 ```
 
 ```json
@@ -859,11 +859,11 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 
 ## 21. icpStatus
 
-`miniapprelease.icpStatus` —— 查询小程序备案状态。
+`miniapprelease.icpStatus` — query the mini program's ICP filing status.
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Notes |
 |---|---|---|
-| `appId` | **必填** | 哪个小程序 |
+| `appId` | **Required** | Which mini program |
 
 ```json
 {"request":{
@@ -871,21 +871,21 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 }}
 ```
 
-返回:备案状态 JSON。主要字段:
-- `registrationStatus`:备案状态(`INITIAL`=未备案 / `AUDITING`=审核中 / `SUCCESS`=已通过 / `FAIL`=审核未通过 等);**skill 以此字段为主判断备案进度**
-- `registrationSubStatus`:监管审核阶段描述(可能为空或 "尚未达到监管审核阶段";**仅供辅助参考,与 registrationStatus 可能存在不一致,不应单独用于判断**)
-- `mittResultCode`/`mittResultMsg`:工信部备案结果描述(可能为空)
-- `registrationTighten`:是否受限(受限于未备案 → 上架受限发布)
+Returns: ICP filing status JSON. Main fields:
+- `registrationStatus`: ICP filing status (`INITIAL` = not filed / `AUDITING` = under review / `SUCCESS` = approved / `FAIL` = review failed, etc.); **the skill uses this field as the primary basis for judging filing progress**
+- `registrationSubStatus`: description of the regulatory review stage (may be empty or "Regulatory review stage not yet reached"; **auxiliary reference only, may be inconsistent with registrationStatus, and should not be used alone for judgment**)
+- `mittResultCode`/`mittResultMsg`: MIIT filing result description (may be empty)
+- `registrationTighten`: whether restricted (restricted due to not being filed → publishing online is restricted)
 
 ---
 
 ## 22. icpRevoke
 
-`miniapprelease.icpRevoke` —— 撤销备案申请,不可逆操作(skill 先温馨提示征求 yes 后执行)。
+`miniapprelease.icpRevoke` — revoke the ICP filing application, irreversible operation (the skill first asks for "yes" via a friendly prompt, then executes).
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Notes |
 |---|---|---|
-| `appId` | **必填** | 哪个小程序 |
+| `appId` | **Required** | Which mini program |
 
 ```json
 {"request":{
@@ -893,19 +893,19 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 }}
 ```
 
-返回:撤销成功。
+Returns: revocation succeeded.
 
 ---
 
 ## 23. deleteVersion
 
-`miniapprelease.deleteVersion` —— 删除开发中版本,不可逆操作(skill 先温馨提示征求 yes 后执行)。
+`miniapprelease.deleteVersion` — delete an in-development version, irreversible operation (the skill first asks for "yes" via a friendly prompt, then executes).
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | 哪个小程序 |
-| `version` | **必填** | — | 待删除的开发中版本号 |
-| `bundleId` | 选填 | `com.alipay.alipaywallet` | 端标识 |
+| `appId` | **Required** | — | Which mini program |
+| `version` | **Required** | — | In-development version number to delete |
+| `bundleId` | Optional | `com.alipay.alipaywallet` | Client identifier |
 
 ```json
 {"request":{
@@ -914,17 +914,17 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 }}
 ```
 
-返回:删除成功。
+Returns: deletion succeeded.
 
 ---
 
 ## 24. queryPluginList
 
-`miniapprelease.queryPluginList` —— 查询当前小程序已订购的插件列表。
+`miniapprelease.queryPluginList` — query the list of plugins the current mini program has subscribed to.
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Notes |
 |---|---|---|
-| `appId` | **必填** | 哪个小程序 |
+| `appId` | **Required** | Which mini program |
 
 ```json
 {"request":{
@@ -932,45 +932,45 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 }}
 ```
 
-返回:已订购插件列表 JSON,无插件返回 `[]`。
+Returns: subscribed plugin list JSON; returns `[]` if there are no plugins.
 
 ---
 
 ## 25. queryCallableProducts
 
-`miniapprelease.queryCallableProducts` —— 查询当前小程序可调用的产品/能力列表,支持按类目过滤 + 分页。
+`miniapprelease.queryCallableProducts` — query the list of products/capabilities the current mini program can call, supporting category filtering + pagination.
 
-| 字段 | 必填 | 默认 | 说明 |
+| Field | Required | Default | Notes |
 |---|---|---|---|
-| `appId` | **必填** | — | 哪个小程序 |
-| `category` | 选填 | null | 类目过滤 |
-| `pageNo` | 选填 | `1` | 页码,从 1 开始 |
-| `pageSize` | 选填 | `20` | 每页数量 |
+| `appId` | **Required** | — | Which mini program |
+| `category` | Optional | null | Category filter |
+| `pageNo` | Optional | `1` | Page number, starting from 1 |
+| `pageSize` | Optional | `20` | Items per page |
 
 ```json
 {"request":{
   "appId": "2021000000000002",
-  "category": "支付",
+  "category": "Payment",
   "pageNo": 1,
   "pageSize": 20
 }}
 ```
 
-返回:可调用产品列表 JSON,无内容返回 `[]`。
+Returns: callable product list JSON; returns `[]` if empty.
 
 ---
 
 ## 26. memberInvite
 
-`miniapprelease.memberInvite` —— 邀请小程序成员(开发成员/体验成员/应用管理员/数据查看/自定义灰度)。需应用 owner/MANAGER/APP_MANAGER/DEVELOPER 权限;邀请发出后需被邀请人在支付宝 App 确认(★human-only)。
+`miniapprelease.memberInvite` — invite mini program members (developer member / experience member / app administrator / data viewer / custom gray member). Requires app owner/MANAGER/APP_MANAGER/DEVELOPER permission; after the invite is sent, the invitee must confirm in the Alipay App (★human-only).
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Notes |
 |---|---|---|
-| `appId` | **必填** | 哪个小程序 |
-| `inviteLogonId` | **必填** | 被邀请人支付宝登录账号(邮箱/手机) |
-| `memberType` | **必填** | 成员角色:`DEVELOPER`(开发成员)/`EXPERIENCER`(体验成员)/`MANAGER`(应用管理员)/`DATA_VIEWER`(数据查看)/`CUSTOM_GRAY_MEMBER`(自定义灰度) |
+| `appId` | **Required** | Which mini program |
+| `inviteLogonId` | **Required** | Alipay login account of the invitee (email/phone) |
+| `memberType` | **Required** | Member role: `DEVELOPER` (developer member) / `EXPERIENCER` (experience member) / `MANAGER` (app administrator) / `DATA_VIEWER` (data viewer) / `CUSTOM_GRAY_MEMBER` (custom gray member) |
 
-鉴权:需应用归属账号操作,非归属账号返回鉴权失败。
+Authorization: must be performed by the app owner account; non-owner accounts receive an authentication failure.
 
 ```json
 {"request":{
@@ -980,21 +980,21 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 }}
 ```
 
-返回:成功返回"成员邀请已发出,待被邀请人在支付宝 App 确认";失败返回原因。
+Returns: on success, "Member invitation sent; awaiting confirmation by the invitee in the Alipay App"; on failure, the reason.
 
 ---
 
 ## 27. memberRemove
 
-`miniapprelease.memberRemove` —— 移除小程序成员(开发/体验/应用管理员等)。允许应用 owner/MANAGER/APP_MANAGER/DEVELOPER 四类角色操作。
+`miniapprelease.memberRemove` — remove mini program members (developer / experience / app administrator, etc.). Allowed for four roles: app owner/MANAGER/APP_MANAGER/DEVELOPER.
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Notes |
 |---|---|---|
-| `appId` | **必填** | 哪个小程序 |
-| `userId` | **必填** | 被移除成员的用户 ID(从 member list 结果中获取,非登录账号) |
-| `memberType` | **必填** | 成员角色(取值同 memberInvite) |
+| `appId` | **Required** | Which mini program |
+| `userId` | **Required** | User ID of the member to remove (from member list results, not a login account) |
+| `memberType` | **Required** | Member role (values same as memberInvite) |
 
-鉴权同 memberInvite。
+Authorization same as memberInvite.
 
 ```json
 {"request":{
@@ -1004,20 +1004,20 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 }}
 ```
 
-返回:成功返回"成员已移除"。
+Returns: on success, "Member removed".
 
 ---
 
 ## 28. memberList
 
-`miniapprelease.memberList` —— 查询指定角色的小程序成员列表(应用归属账号视角)。
+`miniapprelease.memberList` — query the list of mini program members for a specified role (from the app owner account's perspective).
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Notes |
 |---|---|---|
-| `appId` | **必填** | 哪个小程序 |
-| `memberType` | **必填** | 要查询的成员角色(取值同 memberInvite) |
+| `appId` | **Required** | Which mini program |
+| `memberType` | **Required** | Member role to query (values same as memberInvite) |
 
-鉴权同 memberInvite。
+Authorization same as memberInvite.
 
 ```json
 {"request":{
@@ -1026,25 +1026,25 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 }}
 ```
 
-返回:成员列表 JSON,元素含 userId/logonId/nickName/portrait/status/gmtJoin/gmtInvite/role;无成员返回 `[]`。
+Returns: member list JSON, with elements containing userId/logonId/nickName/portrait/status/gmtJoin/gmtInvite/role; returns `[]` if there are no members.
 
 ---
 
 ## 29. pluginSubscribe
 
-`miniapprelease.pluginSubscribe` —— 订购或启用插件(幂等:无使用关系时新增并启用,有使用关系时改状态并更新失效日期)。
+`miniapprelease.pluginSubscribe` — subscribe to or enable a plugin (idempotent: adds and enables when no usage relation exists; updates status and expiry date when one exists).
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Notes |
 |---|---|---|
-| `appId` | **必填** | 哪个小程序 |
-| `pluginId` | **必填** | 要订购/启用的插件 ID |
-| `pluginVersion` | **必填** | 订购目标插件版本号 |
-| `pluginDeployVersion` | 选填 | 不传用插件默认部署版本 |
-| `sourceFrom` | 选填 | 客户端来源标识(CLI/O站/服务市场);不传默认门店小程序 |
-| `runModeType` | 选填 | 运行模式类型(线上/联调);不传用默认 |
-| `orderChannel` | 选填 | 渠道来源统计码 |
-| `gmtActive` | 选填 | 启用生效时间,格式 yyyy-MM-dd HH:mm:ss |
-| `gmtInvalid` | 选填 | 失效时间,格式 yyyy-MM-dd HH:mm:ss |
+| `appId` | **Required** | Which mini program |
+| `pluginId` | **Required** | Plugin ID to subscribe to/enable |
+| `pluginVersion` | **Required** | Target plugin version number for the subscription |
+| `pluginDeployVersion` | Optional | Uses the plugin's default deployment version if omitted |
+| `sourceFrom` | Optional | Client source identifier (CLI / Open Platform site / service marketplace); defaults to store mini program if omitted |
+| `runModeType` | Optional | Run mode type (online / integration debug); uses the default if omitted |
+| `orderChannel` | Optional | Channel source tracking code |
+| `gmtActive` | Optional | Activation effective time, format yyyy-MM-dd HH:mm:ss |
+| `gmtInvalid` | Optional | Expiry time, format yyyy-MM-dd HH:mm:ss |
 
 ```json
 {"request":{
@@ -1054,20 +1054,20 @@ dev impl 特殊：`request == null` 不报错，默认 `new QueryMiniAppListRequ
 }}
 ```
 
-返回:成功返回"插件已订购/启用";失败返回原因。
+Returns: on success, "Plugin subscribed/enabled"; on failure, the reason.
 
 ---
 
-## 附：不可逆操作总表
+## Appendix: Summary Table of Irreversible Operations
 
-| 方法 | 两步 | 执行 |
+| Method | Two-step | Execution |
 |---|---|---|
-| `publishOnline` | 否 | 立即执行上架 |
-| `publishGray` | 否 | 立即执行灰度 |
-| `offlineVersion` | 否 | 立即执行下架(不可恢复) |
-| `rollbackVersion` | 否 | 立即执行回滚 |
-| `deleteMiniApp` | 否 | 立即删除小程序(不可恢复) |
-| `deleteVersion` | 否 | 立即删除开发中版本 |
-| `icpRevoke` | 否 | 立即撤销备案 |
+| `publishOnline` | No | Publish online immediately |
+| `publishGray` | No | Start gray release immediately |
+| `offlineVersion` | No | Take offline immediately (irreversible) |
+| `rollbackVersion` | No | Roll back immediately |
+| `deleteMiniApp` | No | Delete mini program immediately (irreversible) |
+| `deleteVersion` | No | Delete the in-development version immediately |
+| `icpRevoke` | No | Revoke the ICP filing immediately |
 
-以上操作均为单步执行且不可逆,由 skill 温馨提示层向用户确认后再调用。
+All of the above operations are single-step and irreversible; the skill's friendly-prompt layer confirms with the user before calling them.

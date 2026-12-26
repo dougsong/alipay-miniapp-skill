@@ -1,149 +1,149 @@
-# 危险操作二次确认（温馨提示口径）
+# Dangerous Operation Secondary Confirmation (Friendly Confirmation Prompt Wording)
 
-本附录定义 4 类危险操作的二次确认 yes 流程、业务前置校验。skill 是危险操作流程的主动驱动者：skill 以温馨提示向用户说明影响并询问 yes/no（非终端 shell prompt），用户答 yes 后 skill **单次调用** CLI/MCP 工具，服务端**直接执行落库**——**无 confirmToken 两步往返**。
+This appendix defines the secondary-confirmation yes flow and business pre-check validation for 4 categories of dangerous operations. The skill is the active driver of the dangerous-operation flow: the skill explains the impact to the user via a friendly confirmation prompt and asks yes/no (not a terminal shell prompt); after the user answers yes, the skill makes a **single call** to the CLI/MCP tool and the server **executes directly and persists** — **no confirmToken two-step round trip**.
 
-> 二次确认由 **skill 自然语言层**完成：skill 问"是否确认执行?"，用户答 yes 后 skill 一次调用即执行；服务端不再生成/校验 confirmToken，返回 `DangerousOpConfirmResult.confirmRequired` 恒为 false（执行完成），失败透传业务错误码。这与"直调 `mcp call` 由人输命令本身即确认"一致——CLI/MCP 渠道不再有服务端 token 回环。
+> Secondary confirmation is handled by the **skill natural-language layer**: the skill asks "Are you sure you want to proceed?", and after the user answers yes the skill executes in one call; the server no longer generates/validates confirmToken, and the returned `DangerousOpConfirmResult.confirmRequired` is always false (execution completed), with failures passing through the business error code. This is consistent with "calling `mcp call` directly, where the human typing the command is itself the confirmation" — the CLI/MCP channel no longer has a server-side token loop.
 
-## 适用边界（重要）
+## Applicability Boundary (Important)
 
-二次确认**仅在 skill 驱动流程内生效** —— 即 AI 助手 main loop 中 skill 主动调用 CLI/MCP 工具时，skill 会在执行危险操作前以温馨提示说明影响并询问 yes/no；用户答 yes 后 skill 单次调用，服务端 facade 单步直接执行落库（无 confirmToken 两步往返）。
+Secondary confirmation **only takes effect within skill-driven flows** — that is, when the skill actively invokes CLI/MCP tools in the AI assistant main loop, the skill explains the impact via a friendly confirmation prompt and asks yes/no before executing the dangerous operation; after the user answers yes the skill makes a single call, and the server facade executes directly and persists in a single step (no confirmToken two-step round trip).
 
-**不在 skill 驱动内的场景无二次确认**：
+**Scenarios outside skill-driven flows have no secondary confirmation**:
 
-- 用户/开发者直接在 shell 手敲 `alipay-cli miniapp <危险命令>` 或 `alipay-cli mcp call miniapprelease.<危险方法> --data '...'`（不经 skill），二次确认**不触发**，危险操作直接执行，**由调用方自负**。
-- 若需要让 shell 手敲也有二次提醒，应在 **alipay-cli 工具层**对危险方法加交互确认 prompt（如 `rm -i` 风格），属 alipay-cli 工具的能力，**不在本 skill / 服务端 facade 范围**。
+- If the user/developer manually types `alipay-cli miniapp <dangerous command>` or `alipay-cli mcp call miniapprelease.<dangerous method> --data '...'` directly in the shell (bypassing the skill), secondary confirmation is **not triggered**, and the dangerous operation executes directly, **at the caller's own risk**.
+- If a secondary prompt is also needed for manual shell typing, an interactive confirmation prompt (e.g. `rm -i` style) should be added at the **alipay-cli tool layer** for dangerous methods; that is a capability of the alipay-cli tool and is **out of scope for this skill / the server facade**.
 
-**结论**：facade 无 confirmToken 两步、单步直执（`DangerousOpConfirmer` 已弃用，`confirmToken` 入参字段保留但忽略，`DangerousOpConfirmResult.confirmRequired` 恒 false）；二次确认责任在 skill 语言层，**且仅在 skill 驱动场景生效**。skill 须主动引导用户"危险操作请在 AI 助手内由 skill 推进，勿拷命令手敲绕过 skill"。
+**Conclusion**: the facade has no confirmToken two-step and executes directly in a single step (`DangerousOpConfirmer` is deprecated, the `confirmToken` input field is retained but ignored, and `DangerousOpConfirmResult.confirmRequired` is always false); the secondary-confirmation responsibility lies in the skill's language layer, **and only takes effect in skill-driven scenarios**. The skill must actively guide users: "For dangerous operations, please proceed inside the AI assistant via the skill; do not copy commands and type them manually, bypassing the skill."
 
 ---
 
-## 危险操作清单（二期补齐后 8 类场景）
+## Dangerous Operation List (8 scenarios after phase-2 completion)
 
-| # | CLI 命令 | 业务场景 | 关键影响 |
+| # | CLI Command | Business Scenario | Key Impact |
 |---|---|---|---|
-| 1 | `publish online --version` | 正式上架 | 全量用户可访问 |
-| 2 | `publish gray --version --ratio` | 灰度上架 | 比例 ≤ 50 只升不降 |
-| 3 | `publish gray cancel` | 取消灰度 | 灰度版本回退 |
-| 4 | `version offline` | 下架版本 | 不可恢复 |
-| 5 | `version rollback` | 版本回滚 | 线上版本切换为上一版本 |
-| 6 | `version delete --version` | 删除开发版本 | 开发中版本构建丢失 |
-| 7 | `app delete` | 删除小程序实例 | 实例删除不可恢复，须先下架 + 取消体验版 |
-| 8 | `icp revoke` | 备案撤销 | 备案审核申请撤销，需重新提交 |
-> 注：灰度上架与取消灰度是同一管理动作的两个 CLI 命令变体（`publish gray` vs `publish gray cancel`）；上方 8 类场景对应 8 个 CLI 命令变体。撤审（`audit cancel`）/ 退回开发（`audit withdraw`）/ 撤销隐私政策（`privacy cancel`）属可逆操作，skill 仅轻量温馨提示，不入本清单。
+| 1 | `publish online --version` | Full publish online | Accessible to all users |
+| 2 | `publish gray --version --ratio` | Gray release publish | Ratio ≤ 50, increase only, never decrease |
+| 3 | `publish gray cancel` | Cancel gray release | Gray version rolled back |
+| 4 | `version offline` | Take version offline | Cannot be recovered |
+| 5 | `version rollback` | Version rollback | Online version switches to the previous version |
+| 6 | `version delete --version` | Delete development version | In-development version build is lost |
+| 7 | `app delete` | Delete mini program instance | Instance deletion cannot be recovered; must take offline + cancel experience version first |
+| 8 | `icp revoke` | ICP filing revocation | ICP filing review application revoked, must resubmit |
+> Note: gray release publish and cancel gray release are two CLI command variants of the same management action (`publish gray` vs `publish gray cancel`); the 8 scenarios above correspond to 8 CLI command variants. Cancel review (`audit cancel`) / withdraw to development (`audit withdraw`) / revoke privacy policy (`privacy cancel`) are reversible operations; the skill only gives a lightweight friendly prompt, and they are not included in this list.
 
-> 删除小程序（`app delete`）真实删除,纳入上方第 7 类 yes 确认清单。
+> Deleting a mini program (`app delete`) is a real deletion and is included in the yes-confirmation list above as category 7.
 
-## 二次确认 yes 流程
+## Secondary Confirmation Yes Flow
 
 ```mermaid
 sequenceDiagram
-    participant User as 用户
+    participant User as User
     participant Skill as Skill
-    participant Svc as 服务端
+    participant Svc as Server
 
-    Skill-->>User: 以温馨提示询问 "operationDesc 目标版本/影响, 是否确认执行?"
-    alt 用户答 yes
+    Skill-->>User: Ask with a friendly confirmation prompt "operationDesc target version/impact, are you sure you want to proceed?"
+    alt User answers yes
         User->>Skill: yes
-        Skill->>Svc: 单次调用危险命令（无 confirmToken）
-        Svc-->>Skill: 操作结果（成功 / 业务错误）
-        Skill-->>User: ✅ 操作成功 / ❌ 业务错误（透传错误码）
-    else 用户答非 yes / 超时
-        Skill-->>User: 暂不执行（skill 等待用户进一步指示）
+        Skill->>Svc: Single call of the dangerous command (no confirmToken)
+        Svc-->>Skill: Operation result (success / business error)
+        Skill-->>User: ✅ Operation succeeded / ❌ Business error (error code passed through)
+    else User answers anything other than yes / timeout
+        Skill-->>User: Not executed for now (skill waits for further user instruction)
     end
 ```
 
-## 询问模板（统一）
+## Prompt Template (Unified)
 
-skill 在执行危险命令前，按以下温馨提示模板向用户说明并询问（**问完再调**，未得 yes 不调用）：
-
-```
-温馨提示:{operationDesc}
-   目标版本:{version}
-   操作影响:{impactDesc}
-是否确认执行? (请回复 yes 或 no)
-```
-
-- 用户答 `yes`：skill 单次调用 CLI 命令，服务端直接执行
-- 用户答其他或超时：skill 暂不调用 CLI（等待用户进一步指示）
-
-## 删除小程序专属确认模板（app delete）
-
-删除小程序（`app delete`）风险等级最高，skill 在调用前**必须**完整展示以下专属确认文案，不能省略为统一模板：
+Before executing a dangerous command, the skill explains to the user using the following friendly confirmation prompt template and asks (**ask before calling**; do not call without a yes):
 
 ```
-确认要删除该小程序吗？
-小程序删除后不可恢复
-您需要关注以下事项：
-    1、您无法在开放平台再查看、操作此小程序
-    2、小程序名称会立即释放
-    3、如果小程序已经完成备案，新建同名小程序后，需要注销原备案记录，并且重新备案。
-    4、如果小程序已关联Al开放平台智能体，删除后关联关系将自动解除
-我已阅读并明确小程序删除后的风险
-是否确认执行? (请回复 yes 或 no)
+Friendly confirmation prompt:{operationDesc}
+   Target version:{version}
+   Operation impact:{impactDesc}
+Are you sure you want to proceed? (Please reply yes or no)
 ```
 
-- skill 依次核对 2 条业务前置（`app delete` 须未上架 + 无体验版，见下表），不满足时先引导用户完成下架/取消体验版，不直接删除
-- 用户必须回复 `yes` 才执行；回答其他 / 超时 / 仅回复"删吧"等非明确 yes 时，skill 暂不执行并再次确认
+- User answers `yes`: skill makes a single call to the CLI command, and the server executes directly
+- User answers otherwise or times out: skill does not call the CLI for now (waits for further user instruction)
 
-## 业务前置校验
+## Dedicated Confirmation Template for Deleting a Mini Program (app delete)
 
-服务端在执行时做状态机前置校验，失败直接返业务错误（skill 收到后透传给用户）：
+Deleting a mini program (`app delete`) has the highest risk level; before calling, the skill **must** display the following dedicated confirmation text in full and must not abbreviate it to the unified template:
 
-| 命令 | 前置条件 |
+```
+Are you sure you want to delete this mini program?
+The mini program cannot be recovered after deletion
+You need to pay attention to the following:
+    1. You can no longer view or operate this mini program on the Open Platform
+    2. The mini program name will be released immediately
+    3. If the mini program has completed ICP filing, after creating a new mini program with the same name, you need to cancel the original ICP filing record and file again.
+    4. If the mini program is linked to an Al Open Platform agent, the link will be automatically removed after deletion
+I have read and understand the risks after deleting the mini program
+Are you sure you want to proceed? (Please reply yes or no)
+```
+
+- The skill checks the 2 business pre-conditions in order (`app delete` requires not published online + no experience version, see the table below); if not met, first guide the user to take offline / cancel the experience version, and do not delete directly
+- The user must reply `yes` to execute; if they answer otherwise / time out / reply only with something like "just delete it" that is not an explicit yes, the skill does not execute for now and confirms again
+
+## Business Pre-Check Validation
+
+The server performs state-machine pre-check validation at execution time; on failure it returns the business error directly (the skill passes it through to the user after receiving it):
+
+| Command | Precondition |
 |---|---|
-| `publish online` | 当前状态须为审核通过或灰度中；未备案走受限发布（50 人/天，CLI 已开 permitRegistrationLimitRelease） |
-| `publish gray` | 当前无在灰中的版本；灰度比例 ≤ 50 且只升不降 |
-| `publish gray cancel` | 当前在灰度中；未备案放行（取消非上架，已开 permitRegistrationLimitRelease） |
-| `version offline` | 当前状态须为已上架或灰度中（下架不可恢复） |
-| `version rollback` | 当前须为已上架，且存在可回滚的上一版本 |
-| `version delete` | 版本须为开发中状态 |
-| `app delete` | 须未上架（已上架 → 请先下架）、无体验版（存在体验版 → 请先取消体验版） |
-| `icp revoke` | 须有备案审核申请在途 |
+| `publish online` | Current state must be review approved or in gray release; if not ICP-filed, goes through restricted publishing (50 users/day, CLI has enabled permitRegistrationLimitRelease) |
+| `publish gray` | No version currently in gray release; gray ratio ≤ 50 and increase only, never decrease |
+| `publish gray cancel` | Currently in gray release; allowed without ICP filing (cancellation is not publishing, permitRegistrationLimitRelease already enabled) |
+| `version offline` | Current state must be published online or in gray release (taking offline cannot be recovered) |
+| `version rollback` | Currently must be published online, and a rollback-able previous version must exist |
+| `version delete` | Version must be in development state |
+| `app delete` | Must not be published online (already online → take offline first), no experience version (experience version exists → cancel the experience version first) |
+| `icp revoke` | Must have an ICP filing review application in progress |
 
-## skill tool output 示例
+## skill tool output examples
 
-### 灰度上架（env9）
+### Gray release publish (env9)
 
 ```
 > alipay-cli miniapp publish gray --version 1.0.0 --ratio 10
 
-温馨提示:灰度上架
-   目标版本:1.0.0
-   灰度比例:10%(只升不降,上限 50%)
-   操作影响:10% 用户可访问此版本
-[skill 温馨提示说明影响, 用户答 yes 后 skill 单次执行]
-⏳ 正在执行灰度上架…
-✅ 灰度上架成功
-   版本:1.0.0  灰度比例:10%  状态:灰度中
+Friendly confirmation prompt:Gray release publish
+   Target version:1.0.0
+   Gray ratio:10% (increase only, cap 50%)
+   Operation impact:10% of users can access this version
+[skill friendly confirmation prompt explains the impact; after the user answers yes the skill executes once]
+⏳ Executing gray release publish…
+✅ Gray release publish succeeded
+   Version:1.0.0  Gray ratio:10%  Status:In gray release
 ```
 
-### 正式上架（env9）
+### Full publish online (env9)
 
 ```
 > alipay-cli miniapp publish online --version 1.0.0
 
-温馨提示:正式上架
-   目标版本:1.0.0
-   操作影响:全量用户可访问
-[skill 温馨提示说明影响, 用户答 yes 后 skill 单次执行]
-⏳ 正在执行正式上架…
-✅ 正式上架成功 🎉
-   版本:1.0.0  状态:已上线
+Friendly confirmation prompt:Full publish online
+   Target version:1.0.0
+   Operation impact:Accessible to all users
+[skill friendly confirmation prompt explains the impact; after the user answers yes the skill executes once]
+⏳ Executing full publish online…
+✅ Full publish online succeeded 🎉
+   Version:1.0.0  Status:Online
 ```
 
-### 版本回滚（env10）
+### Version rollback (env10)
 
 ```
 > alipay-cli miniapp version rollback
 
-⏳ 查询可回滚版本…
-   当前版本:1.0.0(已上架)→ 可回滚至:0.9.2
+⏳ Querying rollback-able versions…
+   Current version:1.0.0 (published online) → Can roll back to:0.9.2
 
-温馨提示:回滚
-   当前版本:1.0.0 → 目标版本:0.9.2
-   操作影响:线上版本将切换为上一版本
-[skill 温馨提示说明影响, 用户答 yes 后 skill 单次执行]
-⏳ 正在执行回滚…
-✅ 回滚成功
-   线上版本:0.9.2
+Friendly confirmation prompt:Rollback
+   Current version:1.0.0 → Target version:0.9.2
+   Operation impact:The online version will switch to the previous version
+[skill friendly confirmation prompt explains the impact; after the user answers yes the skill executes once]
+⏳ Executing rollback…
+✅ Rollback succeeded
+   Online version:0.9.2
 ```
